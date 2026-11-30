@@ -159,6 +159,13 @@ What it does **not** give, and a reader should not assume:
 - **Files the worker writes or runs from the handoff** are the agent's to
   tamper with. The worker writes there without following links and never
   executes from it.
+- **A first install trusts GitHub over TLS.** `install.sh` checks the
+  tarball against the release's `SHA256SUMS`, which guards against
+  corruption, not a compromised release. Self-updates verify a signature
+  over `SHA256SUMS` (ADR 0002) once the release keys are in place.
+- **Ship pushes what the reviewers saw**, not whatever is in the worktree
+  later: the worker records the reviewed worktree and refuses a ship that
+  no longer matches it (protocol, "Ship pushes what was reviewed").
 
 Two gaps are real, and both can be closed without containers:
 
