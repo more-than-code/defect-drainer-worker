@@ -30,6 +30,8 @@ func TestEmitRedactsTheSecret(t *testing.T) {
 	_ = r.emit(Event{Kind: EventDone, Done: &Done{State: "failed", Line: secret}})
 	// RF-a: a BLOCKED: reason is agent-authored too.
 	_ = r.emit(Event{Kind: EventAgentRun, AgentRun: &AgentRun{StoppedBy: StoppedByBlocked, StopReason: "login with " + secret + " refused"}})
+	// dqww 3: an agent message's links, titles and dropped notes too.
+	_ = r.emit(Event{Kind: EventMessage, Message: &AgentMessage{Text: "see", Links: []Link{{URL: "https://x.test/?p=" + secret, Title: "pw " + secret}}, Dropped: []string{"image " + secret + ".png: not found"}}})
 	raw, err := json.Marshal(sink.events)
 	if err != nil {
 		t.Fatal(err)
