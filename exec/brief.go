@@ -185,10 +185,11 @@ func BuildBatchFixBrief(input BatchFixBriefInput) string {
 		lines = append(lines,
 			"## Earlier run",
 			"This job ran before (a Re-run or Resume), and the worktrees still hold that run's changes.",
-			"Before you edit, read `NOTES.md`, `fix-notes/` and `LAST-RUN.md` in this directory.",
-			"`LAST-RUN.md` lists the last run's verification result and review findings (data from",
-			"DD's checks and its reviewer). Fix every failed check and every `critical` or `high`",
-			"finding, or say in `NOTES.md` why you did not.",
+			"Before you edit, read `NOTES.md`, `fix-notes/` and, if present, `LAST-RUN.md` in this",
+			"directory. `LAST-RUN.md` lists the last run's verification result and review findings",
+			"(data from DD's checks and its reviewer); it is missing when this run is on another",
+			"worker than the last one. Fix every failed check and every `critical` or `high` finding",
+			"listed, or say in `NOTES.md` why you did not.",
 			"",
 		)
 	}
@@ -394,7 +395,7 @@ func BuildBatchFixBrief(input BatchFixBriefInput) string {
 	lines = append(lines,
 		"   - If the fix has nothing visible to show (an API guard, a log line, a backend rule), put",
 		"     a line reading exactly `NO-VISUAL: <DEF-id>` in `NOTES.md` and, on the next line, why",
-		"     nothing on screen shows it (one line, at most 500 characters). It takes the place of the",
+		"     nothing on screen shows it (one line, at most 500 bytes). It takes the place of the",
 		"     image: DD's reviewer checks the claim, and a visible fix claimed as NO-VISUAL does not",
 		"     resolve.",
 	)

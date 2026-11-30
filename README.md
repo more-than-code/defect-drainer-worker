@@ -136,10 +136,9 @@ The worker and the server speak the protocol in
 The server's worker REST API is in
 [docs/contracts/workers-rest-v1.md](docs/contracts/workers-rest-v1.md).
 
-## Licence and trademarks
+## Licence
 
 Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). Code in
 `internal/botagent` is derived from bot-agent, also Apache-2.0
-(`internal/botagent/NOTICE`). The name "Defect Drainer" is not covered by the
-licence: see [TRADEMARKS.md](TRADEMARKS.md). Outside pull requests aren't
-merged yet; see [CONTRIBUTING.md](CONTRIBUTING.md), and open an issue instead.
+(`internal/botagent/NOTICE`). Outside pull requests aren't merged yet; see
+[CONTRIBUTING.md](CONTRIBUTING.md), and open an issue instead.

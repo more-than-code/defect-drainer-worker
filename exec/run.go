@@ -102,6 +102,20 @@ func (r *run) emit(e Event) error {
 	if e.Message != nil {
 		m := *e.Message
 		m.Text = redact(m.Text)
+		if len(m.Links) > 0 {
+			links := make([]Link, len(m.Links))
+			for i, l := range m.Links {
+				links[i] = Link{URL: redact(l.URL), Title: redact(l.Title)}
+			}
+			m.Links = links
+		}
+		if len(m.Dropped) > 0 {
+			dropped := make([]string, len(m.Dropped))
+			for i, d := range m.Dropped {
+				dropped[i] = redact(d)
+			}
+			m.Dropped = dropped
+		}
 		e.Message = &m
 	}
 	if e.AgentRun != nil && e.AgentRun.StopReason != "" {
@@ -1007,6 +1021,10 @@ func CollectFixHarvest(handoff string, defectIDs, harvestIDs []string, cutoff, i
 	out := CollectedFix{}
 	out.Unfixed, out.NotesUnreadable = NotesForHarvest(handoff, defectIDs, cutoff)
 	noVisual := NoVisualClaims(handoff, defectIDs, cutoff)
+	// UNFIXED wins: a declined defect claims nothing about its fix (§22).
+	for id := range out.Unfixed {
+		delete(noVisual, id)
+	}
 	for _, defectID := range harvestIDs {
 		// The orchestrator sends checked ids; a path-shaped one is refused
 		// here too, so a spec from the wire cannot steer a directory read.
@@ -1107,6 +1125,13 @@ func (r *run) review(fin loopFinish) (rev *ReviewRun, stopped bool) {
 		}
 		msg := manifestDiff(before, fin.wts, fin.realByRepo, fin.gitDirByRepo, mio)
 		if msg == "" {
+			if r.hooks.Reviewed != nil {
+				trees := map[string]ReviewedTree{}
+				for _, m := range before {
+					trees[m.repo] = m.Reviewed()
+				}
+				r.hooks.Reviewed(trees)
+			}
 			return
 		}
 		rev.OK = false

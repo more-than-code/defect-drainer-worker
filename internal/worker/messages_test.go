@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	osexec "os/exec"
@@ -189,7 +190,7 @@ func TestChatRunAnswersReadOnly(t *testing.T) {
 }
 
 // §21 with per-job limits: the chat agent starts in the run's own cgroup,
-// like the implementer and reviewers.
+// like the implementer and reviewers, and its fd is closed after the run.
 func TestChatRunInJobCgroup(t *testing.T) {
 	dir := scratchCgroup(t)
 	seen := filepath.Join(t.TempDir(), "chat-cgroup.txt")
@@ -203,6 +204,8 @@ func TestChatRunInJobCgroup(t *testing.T) {
 	if err != nil || !strings.Contains(string(got), "/job-"+id+"-2-") {
 		t.Fatalf("chat agent's cgroup: %q %v", got, err)
 	}
+	// A chat run sends no PhaseExited: its fd is closed once Start returns.
+	eventually(t, 10*time.Second, "chat run's cgroup fd closed", func() bool { return cgroupFDsHeld(h.w.job(id)) == 0 })
 }
 
 // chatJob runs a batch fix to completion with an agent that, when started
@@ -326,5 +329,39 @@ func TestInterruptDeliversAtOnce(t *testing.T) {
 	argv, _ := os.ReadFile(h.argv)
 	if !interrupted || !strings.Contains(string(argv), "stopped you mid-step") {
 		t.Fatalf("interrupted=%v argv:\n%s", interrupted, argv)
+	}
+}
+
+// dqww 1: a Send now that arrives after the implementer has exited (before
+// the loop untracks it) sets no interrupt, so a real exit error is not taken
+// for one. A live implementer is still interrupted.
+func TestInterruptOnlyALiveImplementer(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	ctl := workerproto.Control{Control: dexec.Control{Kind: dexec.ControlInterrupt, Messages: []dexec.InboxMessage{{ID: "jmsg_x", Text: "stop"}}}}
+
+	exited := &dexec.Proc{Cmd: osexec.Command("true")}
+	if err := exited.Cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = exited.Reap()
+	j := &job{id: "bjob_intx", w: h.w, live: true, proc: exited, msgSig: make(chan struct{}, 1)}
+	if r := h.w.takeMessages(context.Background(), j, ctl); !r.OK {
+		t.Fatalf("take %+v", r)
+	}
+	if j.interrupt || len(j.inbox) != 1 {
+		t.Fatalf("after exit: interrupt=%v inbox=%d", j.interrupt, len(j.inbox))
+	}
+
+	live := &dexec.Proc{Cmd: osexec.Command("sleep", "30")}
+	if err := live.Cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { live.Kill(); _ = live.Reap() })
+	j = &job{id: "bjob_inty", w: h.w, live: true, proc: live, msgSig: make(chan struct{}, 1)}
+	if r := h.w.takeMessages(context.Background(), j, ctl); !r.OK {
+		t.Fatalf("take %+v", r)
+	}
+	if !j.interrupt {
+		t.Fatal("live implementer not interrupted")
 	}
 }

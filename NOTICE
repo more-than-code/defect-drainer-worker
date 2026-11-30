@@ -5,9 +5,6 @@ This product is licensed under the Apache License, Version 2.0 (see
 LICENSE). It was imported from the Defect Drainer control plane at commit
 51ad7ff (2026-11-18); no earlier history is published.
 
-"Defect Drainer" is a trademark; the licence does not cover the name (see
-TRADEMARKS.md).
-
 ---------------------------------------------------------------------------
 
 internal/botagent

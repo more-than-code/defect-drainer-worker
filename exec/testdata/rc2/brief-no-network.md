@@ -120,7 +120,7 @@ Completion is measured in **files**, not prose.
      still will not resolve without a new image.
    - If the fix has nothing visible to show (an API guard, a log line, a backend rule), put
      a line reading exactly `NO-VISUAL: <DEF-id>` in `NOTES.md` and, on the next line, why
-     nothing on screen shows it (one line, at most 500 characters). It takes the place of the
+     nothing on screen shows it (one line, at most 500 bytes). It takes the place of the
      image: DD's reviewer checks the claim, and a visible fix claimed as NO-VISUAL does not
      resolve.
 3. To decline a defect, put a line reading exactly `UNFIXED: <DEF-id>` in `NOTES.md`,
