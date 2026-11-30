@@ -34,6 +34,11 @@ CapabilityBoundingSet=
 RestrictSUIDSGID=yes
 LockPersonality=yes
 ProtectKernelTunables=yes
+# Except /proc/sys/user: the verify sandbox's bwrap --disable-userns writes
+# max_user_namespaces inside its own user namespace (the host value stays
+# root's: the worker has no capabilities). Without it the verify self-test
+# fails and no fix can be verified on this host (DEF-…-28ca).
+ReadWritePaths=/proc/sys/user
 # RestrictNamespaces is deliberately not set: Claude's sandbox (bubblewrap)
 # needs user namespaces.
 

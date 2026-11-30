@@ -221,6 +221,7 @@ Server → worker:
 | `discard` | none | `{}`. Worktrees and handoff are removed |
 
 - **Commit author** (additive, worker 0.2.0-rc9): a `ship` repo may carry `author: {name, email}`. The worker commits with that author and keeps Defect Drainer (`dd-worker@users.noreply.defectdrainer.com`) as the committer; without it, both stay Defect Drainer. A name of 1 to 100 and an email of 3 to 254 characters, with no control character, `<` or `>`, an email with one `@` and no space; otherwise that repo's entry fails with `invalid commit author` and nothing is committed. The server sets it so a deploy check that admits only known accounts (Vercel on a private repo) accepts the commit. A worker before rc9 ignores the field and commits as Defect Drainer.
+- **Ship pushes what was reviewed** (worker 0.2.0-rc10, DEF-…-2svt): when the run's review ran and nothing changed the worktrees during it, the worker records each worktree's HEAD and a digest of its files (the review's own manifest). A `ship` then captures the worktree again and, on any difference in the files, or a HEAD other than the reviewed one or a commit an earlier `ship` of this job made on it, fails that repo's entry with `worktree changed since review: <files|HEAD|reason>` and commits nothing. A new fix run clears the record; a run with review off or a review that saw a change records nothing, and its ship is not checked. Additive: the error is a per-repo ship error as before.
 - **With `gittoken.v1` (§14), a `ship` pushes only**: the worker answers per repo `{repo, branch, base, pushed, head_sha, error}`, and the server opens or updates the PR through the GitHub API and fills `job.prs[]`. The `gh pr create` path below is the pre-`gittoken.v1` behaviour.
 - **Ship is PR-only in v1:** push plus `gh pr create` from the worker, per D2. The Mac's `base_source=local` merge has no remote equivalent. A `ship` for a repo whose entry is `local` gets `ok:false, code:"bad_spec"`.
 
@@ -667,7 +668,7 @@ Additive. A headless fix with nothing visible to show (an API guard, a log line,
 
 - **Marker.** A full line `NO-VISUAL: <DEF-id>` in `NOTES.md`, matched exactly like `UNFIXED`. The reason is the next non-blank line, kept on one line and cut to 500 bytes. A marker with no reason, or whose next line starts another marker, claims nothing.
 - **Loop.** A claimed defect with its fix notes counts as complete in any sandbox, in place of the image.
-- **Harvest.** `HarvestedDefect.noVisual` carries the reason, redacted against the host's secret values like the note.
+- **Harvest.** `HarvestedDefect.noVisual` carries the reason, redacted against the host's secret values like the note. `UNFIXED` wins: a defect `NOTES.md` declines carries no `noVisual`, even with a `NO-VISUAL` marker.
 - **Review.** `REVIEW.md` tells every lens that the claim takes the place of an image, and that a defect or change that shows in the UI, or a fix no test in the diff proves, is a `high` finding for that defect.
 - **Server.** A server may resolve a claimed defect with no new image only when the run may resolve, verification passed, and a required review ran and passed. It records the claim with the resolution.
 

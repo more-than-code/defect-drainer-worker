@@ -270,7 +270,7 @@ func (w *Worker) runControl(ctx context.Context, j *job, f workerproto.Control) 
 		out := workerproto.ShipPushResult{Repos: []workerproto.ShipPushRepo{}}
 		for _, r := range f.Control.Repos {
 			b, _ := binding(meta, r.Repo)
-			out.Repos = append(out.Repos, j.shipRepo(ctx, b, r))
+			out.Repos = append(out.Repos, j.shipRepo(ctx, meta, b, r))
 		}
 		return ok(out)
 	case exec.ControlDiscard:
@@ -306,6 +306,50 @@ func binding(meta jobMeta, repo string) (git.WorktreeBinding, bool) {
 	return git.WorktreeBinding{}, false
 }
 
+// recordReviewed keeps what run gen's reviewers saw, for ship's check.
+func (j *job) recordReviewed(gen int, trees map[string]exec.ReviewedTree) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if gen != j.gen {
+		return
+	}
+	j.meta.Reviewed, j.meta.ShipHeads = trees, nil
+	_ = j.saveMetaLocked()
+}
+
+// recordShipHead keeps a commit ship made on top of the reviewed HEAD.
+func (j *job) recordShipHead(repo, head string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.meta.ShipHeads == nil {
+		j.meta.ShipHeads = map[string]string{}
+	}
+	j.meta.ShipHeads[repo] = head
+	_ = j.saveMetaLocked()
+}
+
+// unchangedSinceReview is "" when b's worktree is what the reviewers saw
+// (its files, and HEAD or the commit ship made on it), else why not. A run
+// whose review did not run or did not finish clean recorded nothing, and
+// ship then works as before the check.
+func unchangedSinceReview(meta jobMeta, b git.WorktreeBinding, gitDir string) string {
+	want, ok := meta.Reviewed[b.Repo]
+	if !ok {
+		return ""
+	}
+	got, err := exec.CaptureReviewedTree(b, gitDir)
+	if err != nil {
+		return "worktree changed since review: " + err.Error()
+	}
+	if got.Files != want.Files {
+		return "worktree changed since review: files"
+	}
+	if got.Head != want.Head && (meta.ShipHeads[b.Repo] == "" || got.Head != meta.ShipHeads[b.Repo]) {
+		return "worktree changed since review: HEAD"
+	}
+	return ""
+}
+
 // shipRepo commits the confirmed files on the job branch and pushes it
 // with a write token for this job and repo (§14). It runs no gh: the server
 // opens or updates the pull request from this result.
@@ -316,12 +360,18 @@ func binding(meta jobMeta, repo string) (git.WorktreeBinding, bool) {
 // rev-parse run pinned (git.PinnedWorktreeGit) on the worktree's admin dir
 // as registered in the clone, and the push runs in the clone, to the
 // canonical URL, with the head commit.
-func (j *job) shipRepo(ctx context.Context, b git.WorktreeBinding, r exec.ShipRepo) workerproto.ShipPushRepo {
+func (j *job) shipRepo(ctx context.Context, meta jobMeta, b git.WorktreeBinding, r exec.ShipRepo) workerproto.ShipPushRepo {
 	res := workerproto.ShipPushRepo{Repo: b.Repo, Branch: b.Branch, Base: b.BaseBranch}
 	wt := b.WorktreeAbs
 	gitDir, ok := git.WorktreeAdminDir(b.PrimaryAbs, wt)
 	if !ok {
 		res.Error = "worktree missing"
+		return res
+	}
+	// What ships is what DD's reviewers saw (DEF-…-2svt): a process that
+	// outlived the agent may not edit between review and ship.
+	if why := unchangedSinceReview(meta, b, gitDir); why != "" {
+		res.Error = why
 		return res
 	}
 	// pinned runs one git command, with env appended; a refused command
@@ -337,6 +387,7 @@ func (j *job) shipRepo(ctx context.Context, b git.WorktreeBinding, r exec.ShipRe
 		return cmd.CombinedOutput()
 	}
 	pinned := func(wt string, args ...string) ([]byte, error) { return pinnedEnv(nil, wt, args...) }
+	committed := false
 	if len(r.Files) > 0 {
 		for _, f := range r.Files {
 			if !workerproto.ValidRepoFilePath(f) || !Inside(wt, filepath.Join(wt, filepath.FromSlash(f))) {
@@ -367,6 +418,7 @@ func (j *job) shipRepo(ctx context.Context, b git.WorktreeBinding, r exec.ShipRe
 				res.Error = "git commit: " + lastLine(out)
 				return res
 			}
+			committed = true
 		}
 	}
 	out, err := pinned("", "rev-parse", "--verify", "HEAD^{commit}")
@@ -374,6 +426,9 @@ func (j *job) shipRepo(ctx context.Context, b git.WorktreeBinding, r exec.ShipRe
 	if err != nil || !commitRe.MatchString(head) {
 		res.Error = "git rev-parse HEAD failed"
 		return res
+	}
+	if committed {
+		j.recordShipHead(b.Repo, head)
 	}
 	if b.BaseRef != "" {
 		n, err := pinned("", "rev-list", "--count", b.BaseRef+".."+head, "--")
