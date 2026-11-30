@@ -37,9 +37,9 @@ NOTES.md, do not edit extra files.
 
 ## Earlier runs
 On a Re-run or Resume, BRIEF.md has an "Earlier run" section. Read
-NOTES.md, fix-notes/ and LAST-RUN.md first: fix every failed check and
-every critical or high review finding listed there, or say in NOTES.md
-why you did not.
+NOTES.md, fix-notes/ and LAST-RUN.md (if present) first: fix every failed
+check and every critical or high review finding listed there, or say in
+NOTES.md why you did not.
 
 ## When not to fix
 Decline with a full line UNFIXED: <DEF-id> in NOTES.md, and give the

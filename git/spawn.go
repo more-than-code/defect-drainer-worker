@@ -248,7 +248,7 @@ type AgentEnd = agentadapter.End
 // marker spellings here are the ones exec.ArtifactsComplete matches exactly.
 const ContinuePrompt = `Continue executing BRIEF.md and PROCESS.md. Resume where you left off.
 Re-read BRIEF.md first: on a Re-run or Resume its "Earlier run" section
-points at LAST-RUN.md, the last run's failed checks and review findings.
+points at LAST-RUN.md (if present), the last run's failed checks and review findings.
 Do not stop early. Required artifacts (exact; Defect Drainer matches these, not prose):
 - NOTES.md
 - for each defect you claim fixed: fix-notes/<DEF-id>.md AND
@@ -271,7 +271,7 @@ Do not invent other marker spellings. Do not delegate onward.`
 // for a dd-shot failure or an app without a preview only.
 const ContinuePromptBrowser = `Continue executing BRIEF.md and PROCESS.md. Resume where you left off.
 Re-read BRIEF.md first: on a Re-run or Resume its "Earlier run" section
-points at LAST-RUN.md, the last run's failed checks and review findings.
+points at LAST-RUN.md (if present), the last run's failed checks and review findings.
 Do not stop early. Required artifacts (exact; Defect Drainer matches these, not prose):
 - NOTES.md
 - for each defect you claim fixed: fix-notes/<DEF-id>.md AND

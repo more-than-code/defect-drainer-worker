@@ -1007,6 +1007,10 @@ func CollectFixHarvest(handoff string, defectIDs, harvestIDs []string, cutoff, i
 	out := CollectedFix{}
 	out.Unfixed, out.NotesUnreadable = NotesForHarvest(handoff, defectIDs, cutoff)
 	noVisual := NoVisualClaims(handoff, defectIDs, cutoff)
+	// UNFIXED wins: a declined defect claims nothing about its fix (§22).
+	for id := range out.Unfixed {
+		delete(noVisual, id)
+	}
 	for _, defectID := range harvestIDs {
 		// The orchestrator sends checked ids; a path-shaped one is refused
 		// here too, so a spec from the wire cannot steer a directory read.
