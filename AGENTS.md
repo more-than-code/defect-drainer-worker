@@ -14,16 +14,26 @@ make tidy-check                # no personal paths or hosts in the tree
 go test ./<touched pkgs>/... -count=1
 ```
 
-CI (`.github/workflows/ci.yml`) runs the heavy suites on every push and pull
-request to `main`: `go test ./... -race`, and `make worker-package-test`
-(install.sh in a throwaway container). Don't repeat them locally; a PR merges
-only when CI passes. Run `make worker-package-test` yourself only when you
-change `install.sh` or `packaging/`, and the container runtime it needs is
-available.
+CI has two stages:
+
+- `pr / check` (`.github/workflows/pr.yml`) runs the same light checks
+  (`go test ./...` without `-race`) on every pull request to `dev` and every
+  push to `dev`. A PR into `dev` merges only when it passes.
+- `ci / gates` (`.github/workflows/ci.yml`) runs the heavy suites on the
+  release path only: the release PR from `dev` to `main`, every push to
+  `main`, and a manual run. They are `go test ./... -race` and
+  `make worker-package-test` (install.sh in a throwaway container).
+
+Don't repeat the heavy suites locally or per PR. Run
+`make worker-package-test` yourself only when you change `install.sh` or
+`packaging/`, and the container runtime it needs is available.
 
 ## Rules
 
-- Work on a branch and open a PR to `main`. Never push to `main`.
+- Work on a branch from `origin/dev` and open a PR into `dev`. Update a
+  branch by merging `origin/dev` in. Never push to `dev` or `main`.
+- `main` moves only by a release PR from `dev` to `main`, merged with a merge
+  commit (not squash) on the maintainer's OK.
 - Keep docs and contracts (`docs/contracts/`) in the same PR as the code
   they describe. A change to the worker protocol is versioned there first.
 - Dependencies: only the standard library, `github.com/coder/websocket` and

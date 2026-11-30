@@ -1,0 +1,40 @@
+# dd-worker light check, on every pull request to dev and every push to dev
+# (each merge is checked again as it landed): go vet, gofmt, the unit suite
+# without -race, and the tidy grep. The full gates (race tests, the
+# install.sh container test) run only on the release path, the pull request
+# from dev to main (ci.yml). Actions are pinned by commit SHA.
+name: pr
+
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+# A pull request's newer push cancels its older run; each push to dev is its
+# own group (the commit), so no merge's run is cancelled.
+concurrency:
+  group: pr-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: go vet and gofmt
+        run: make vet
+      # The runner user is not root, so permission checks in the tests hold.
+      - name: go test
+        run: go test ./... -count=1 -timeout 15m
+      - name: Tidy grep
+        run: make tidy-check

@@ -1,6 +1,9 @@
-# dd-worker CI: vet, gofmt, race tests (the module-root boundary test runs
-# with them), the tidy grep and the install.sh container test, on every push
-# and pull request to main. Actions are pinned by commit SHA.
+# dd-worker full gates: vet, gofmt, race tests (the module-root boundary test
+# runs with them), the tidy grep and the install.sh container test. They run
+# on the release path only: the pull request from dev to main, every push to
+# main, and a manual run (for example on dev before opening the release pull
+# request). Pull requests into dev get the light check instead (pr.yml).
+# Actions are pinned by commit SHA.
 name: ci
 
 on:
@@ -8,6 +11,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
