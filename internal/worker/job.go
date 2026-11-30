@@ -43,6 +43,11 @@ type jobMeta struct {
 	Spec      exec.JobSpec `json:"spec"`
 	EndedAt   string       `json:"endedAt,omitempty"`
 	LeaseLost bool         `json:"leaseLost,omitempty"`
+	// Reviewed is, per repo, what the last fix run's reviewers saw; ship
+	// refuses a worktree that no longer matches it. ShipHeads are the
+	// commits ship made on top of it, so a retried ship still matches.
+	Reviewed  map[string]exec.ReviewedTree `json:"reviewed,omitempty"`
+	ShipHeads map[string]string            `json:"shipHeads,omitempty"`
 }
 
 // job is one job this worker holds: running, or ended with a spool, stored
