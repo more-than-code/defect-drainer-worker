@@ -6,15 +6,20 @@ This is the public worker module of Defect Drainer (Apache-2.0): the
 
 ## Gates
 
-Run these before you push. CI runs the same on every push and pull request to
-`main` (`.github/workflows/ci.yml`), and a PR merges only when they pass.
+Before you push, run the light checks:
 
 ```sh
-make vet                   # go vet ./... and gofmt
-make test                  # go test ./... -race -count=1
-make tidy-check            # no personal paths or hosts in the tree
-make worker-package-test   # install.sh in a throwaway container (Podman or Docker)
+make vet                       # go vet ./... and gofmt
+make tidy-check                # no personal paths or hosts in the tree
+go test ./<touched pkgs>/... -count=1
 ```
+
+CI (`.github/workflows/ci.yml`) runs the heavy suites on every push and pull
+request to `main`: `go test ./... -race`, and `make worker-package-test`
+(install.sh in a throwaway container). Don't repeat them locally; a PR merges
+only when CI passes. Run `make worker-package-test` yourself only when you
+change `install.sh` or `packaging/`, and the container runtime it needs is
+available.
 
 ## Rules
 
