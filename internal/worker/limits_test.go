@@ -86,6 +86,8 @@ func TestJobRunsInItsCgroup(t *testing.T) {
 		m, _ := filepath.Glob(filepath.Join(dir, "job-"+id+"-1-*"))
 		return len(m) == 0
 	})
+	// The job is never discarded here, yet its ended run holds no fd.
+	eventually(t, 15*time.Second, "run's cgroup fd closed", func() bool { return cgroupFDsHeld(h.w.job(id)) == 0 })
 	// This test's cgroup has no controllers: the default memory and task
 	// limits are dropped, and status says so rather than claiming them.
 	if st := h.w.limitsLine(h.w.policyNow()); !strings.Contains(st, "not limited: memory, pids (controller not delegated)") {
@@ -94,6 +96,44 @@ func TestJobRunsInItsCgroup(t *testing.T) {
 	if !slices.Contains(h.w.capabilitiesWith(verifyState{}, h.w.policyNow()), workerproto.CapJobLimitsV1) {
 		t.Fatal("no job_limits.v1 while limits are enforced")
 	}
+}
+
+// A job that loses its lease is never discarded: its run's cgroup fd is
+// closed once the run is over, not kept until the worker restarts.
+func TestLeaseLostReleasesCgroupFD(t *testing.T) {
+	dir := scratchCgroup(t)
+	h := newHarness(t, harnessOpts{
+		cgroups: func() (*cgroup.Manager, error) { return cgroup.OpenDir(dir) },
+		agent:   "trap '' INT\nexec sleep 30\n",
+	})
+	id := "bjob_lim3"
+	h.offerJob(fixSpec(id), nil)
+	eventually(t, 20*time.Second, "agent running", func() bool { b, _ := os.ReadFile(h.argv); return len(b) > 0 })
+	j := h.w.job(id)
+	if n := cgroupFDsHeld(j); n != 1 {
+		t.Fatalf("running job holds %d cgroup fds, want 1", n)
+	}
+	h.fs.send(workerproto.Error{Header: workerproto.NewHeader(workerproto.TypeError), Code: workerproto.CodeLeaseLost, JobID: id, LeaseID: "ls_" + id})
+	eventually(t, 5*time.Second, "lease lost", func() bool { m, _ := readMeta(h.paths.JobMeta(id)); return m.LeaseLost })
+	eventually(t, 30*time.Second, "cgroup fd closed", func() bool { return cgroupFDsHeld(j) == 0 })
+	if h.w.job(id) == nil {
+		t.Fatal("job discarded; the test is about one that is not")
+	}
+}
+
+// cgroupFDsHeld counts the open cgroup fds a job holds: its current run's
+// and its ended runs' (-1: no such job).
+func cgroupFDsHeld(j *job) int {
+	if j == nil {
+		return -1
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	n := len(j.oldCgs)
+	if j.cg != nil {
+		n++
+	}
+	return n
 }
 
 // A limit the policy sets whose controller is not delegated declines the

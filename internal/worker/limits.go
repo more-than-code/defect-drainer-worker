@@ -154,7 +154,7 @@ func (j *job) adoptCgroup(gen int, cg *cgroup.Job) bool {
 		go func() { j.w.releaseCgroup(cg); cg.Release() }()
 		return false
 	}
-	j.cg = cg
+	j.cg, j.cgGen = cg, gen
 	j.emitLocked(logEvent("job limits: "+cg.Limits.String(), "info"))
 	return true
 }
@@ -173,18 +173,55 @@ func (j *job) oomLineLocked() *string {
 	return &s
 }
 
+// runCgroup is an ended run's cgroup, whose fd is still open.
+type runCgroup struct {
+	gen int
+	cg  *cgroup.Job
+}
+
 // releaseCgroupLocked lets the run's processes finish (the cancel grace
 // and a little more), then kills what is left and removes the cgroup.
 func (j *job) releaseCgroupLocked() {
 	if j.cg == nil {
 		return
 	}
-	cg := j.cg
+	cg, gen := j.cg, j.cgGen
 	j.cg = nil
-	// Its fd stays open until the job is discarded (releaseCgroupFDs): a
-	// late spawn then fails on the removed cgroup.
-	j.oldCgs = append(j.oldCgs, cg)
+	if gen <= j.exitedGen {
+		// The run's exec is already over: no spawn can use the fd.
+		go func() { j.w.releaseCgroup(cg); cg.Release() }()
+		return
+	}
+	// Its fd stays open until the run's exec is over (runExited) or the
+	// job is discarded: a late spawn then fails on the removed cgroup
+	// instead of landing in whatever a reused fd number would name.
+	j.oldCgs = append(j.oldCgs, runCgroup{gen: gen, cg: cg})
 	go j.w.releaseCgroup(cg)
+}
+
+// runExited records that run gen's exec is over, so no child of it can
+// start, and closes the fd of its cgroup if that is already removed. A
+// job that is never discarded (a lost lease, a finished job the server
+// keeps) then holds no fd of its ended runs.
+func (j *job) runExited(gen int) {
+	j.mu.Lock()
+	if gen > j.exitedGen {
+		j.exitedGen = gen
+	}
+	var free []*cgroup.Job
+	keep := j.oldCgs[:0]
+	for _, rc := range j.oldCgs {
+		if rc.gen <= gen {
+			free = append(free, rc.cg)
+		} else {
+			keep = append(keep, rc)
+		}
+	}
+	j.oldCgs = keep
+	j.mu.Unlock()
+	for _, cg := range free {
+		cg.Release()
+	}
 }
 
 // releaseCgroupFDs closes every cgroup fd of the job's ended runs, once the
@@ -194,8 +231,8 @@ func (j *job) releaseCgroupFDs() {
 	cgs := j.oldCgs
 	j.oldCgs = nil
 	j.mu.Unlock()
-	for _, cg := range cgs {
-		cg.Release()
+	for _, rc := range cgs {
+		rc.cg.Release()
 	}
 }
 
