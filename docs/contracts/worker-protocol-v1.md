@@ -667,6 +667,6 @@ Additive. A headless fix with nothing visible to show (an API guard, a log line,
 
 - **Marker.** A full line `NO-VISUAL: <DEF-id>` in `NOTES.md`, matched exactly like `UNFIXED`. The reason is the next non-blank line, kept on one line and cut to 500 bytes. A marker with no reason, or whose next line starts another marker, claims nothing.
 - **Loop.** A claimed defect with its fix notes counts as complete in any sandbox, in place of the image.
-- **Harvest.** `HarvestedDefect.noVisual` carries the reason, redacted against the host's secret values like the note.
+- **Harvest.** `HarvestedDefect.noVisual` carries the reason, redacted against the host's secret values like the note. `UNFIXED` wins: a defect `NOTES.md` declines carries no `noVisual`, even with a `NO-VISUAL` marker.
 - **Review.** `REVIEW.md` tells every lens that the claim takes the place of an image, and that a defect or change that shows in the UI, or a fix no test in the diff proves, is a `high` finding for that defect.
 - **Server.** A server may resolve a claimed defect with no new image only when the run may resolve, verification passed, and a required review ran and passed. It records the claim with the resolution.

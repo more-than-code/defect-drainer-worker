@@ -82,6 +82,31 @@ func TestNoVisualReleasesLoopAndHarvest(t *testing.T) {
 	}
 }
 
+// xtit 1: UNFIXED wins over NO-VISUAL. A declined defect is harvested as
+// unfixed and carries no no-visual claim.
+func TestUnfixedWinsOverNoVisual(t *testing.T) {
+	h := writeHandoffFiles(t, map[string]string{
+		"NOTES.md":           "UNFIXED: DEF-1\nout of scope\nNO-VISUAL: DEF-1\nbackend only\nNO-VISUAL: DEF-2\napi guard\n",
+		"fix-notes/DEF-2.md": "Fixed.",
+	})
+	c := CollectFixHarvest(h, []string{"DEF-1", "DEF-2"}, []string{"DEF-1", "DEF-2"}, time.Time{}, time.Time{})
+	if !c.Unfixed["DEF-1"] {
+		t.Fatalf("DEF-1 not unfixed: %+v", c.Unfixed)
+	}
+	for _, d := range c.Defects {
+		switch d.DefectID {
+		case "DEF-1":
+			if d.NoVisual != "" {
+				t.Errorf("declined DEF-1 carries noVisual %q", d.NoVisual)
+			}
+		case "DEF-2":
+			if d.NoVisual != "api guard" {
+				t.Errorf("DEF-2 noVisual %q", d.NoVisual)
+			}
+		}
+	}
+}
+
 func TestNoVisualInBriefPromptsAndReview(t *testing.T) {
 	brief := BuildBatchFixBrief(goldenBriefInput())
 	if !strings.Contains(brief, "`NO-VISUAL: <DEF-id>`") {
