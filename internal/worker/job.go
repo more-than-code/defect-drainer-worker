@@ -43,6 +43,11 @@ type jobMeta struct {
 	Spec      exec.JobSpec `json:"spec"`
 	EndedAt   string       `json:"endedAt,omitempty"`
 	LeaseLost bool         `json:"leaseLost,omitempty"`
+	// Reviewed is, per repo, what the last fix run's reviewers saw; ship
+	// refuses a worktree that no longer matches it. ShipHeads are the
+	// commits ship made on top of it, so a retried ship still matches.
+	Reviewed  map[string]exec.ReviewedTree `json:"reviewed,omitempty"`
+	ShipHeads map[string]string            `json:"shipHeads,omitempty"`
 }
 
 // job is one job this worker holds: running, or ended with a spool, stored
@@ -75,11 +80,16 @@ type job struct {
 	cancel      context.CancelFunc
 	proc        *exec.Proc
 	secretEnv   string
-	// cg is the current run's cgroup (per-job limits); nil without one.
-	cg *cgroup.Job
+	// cg is the current run's cgroup (per-job limits), of run cgGen; nil
+	// without one.
+	cg    *cgroup.Job
+	cgGen int
 	// oldCgs are ended runs' cgroups, removed but with their fds open
-	// until the job is discarded.
-	oldCgs     []*cgroup.Job
+	// until that run's exec is over (runExited) or the job is discarded.
+	oldCgs []runCgroup
+	// exitedGen is the last run whose exec is over: no child of it can
+	// start any more.
+	exitedGen  int
 	ctrlActive int // controls running now: their lease is renewed by ping
 	// gitTokens are this job's minted GitHub tokens (§14), keyed repo+access.
 	// Memory only: never in job.json, the spool or a result.
@@ -181,6 +191,11 @@ type runSink struct {
 
 func (s runSink) Apply(e exec.Event) error {
 	j := s.j
+	if e.Kind == exec.EventStatus && e.Status != nil && e.Status.Phase == exec.PhaseExited {
+		// The run's last event, even when it is no longer the job's run
+		// (a lost lease, a cancel): nothing of it spawns after this.
+		j.runExited(s.gen)
+	}
 	j.applyMu.Lock()
 	defer j.applyMu.Unlock()
 	j.mu.Lock()

@@ -1111,6 +1111,13 @@ func (r *run) review(fin loopFinish) (rev *ReviewRun, stopped bool) {
 		}
 		msg := manifestDiff(before, fin.wts, fin.realByRepo, fin.gitDirByRepo, mio)
 		if msg == "" {
+			if r.hooks.Reviewed != nil {
+				trees := map[string]ReviewedTree{}
+				for _, m := range before {
+					trees[m.repo] = m.Reviewed()
+				}
+				r.hooks.Reviewed(trees)
+			}
 			return
 		}
 		rev.OK = false

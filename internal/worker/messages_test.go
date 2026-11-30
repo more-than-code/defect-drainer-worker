@@ -189,7 +189,7 @@ func TestChatRunAnswersReadOnly(t *testing.T) {
 }
 
 // §21 with per-job limits: the chat agent starts in the run's own cgroup,
-// like the implementer and reviewers.
+// like the implementer and reviewers, and its fd is closed after the run.
 func TestChatRunInJobCgroup(t *testing.T) {
 	dir := scratchCgroup(t)
 	seen := filepath.Join(t.TempDir(), "chat-cgroup.txt")
@@ -203,6 +203,8 @@ func TestChatRunInJobCgroup(t *testing.T) {
 	if err != nil || !strings.Contains(string(got), "/job-"+id+"-2-") {
 		t.Fatalf("chat agent's cgroup: %q %v", got, err)
 	}
+	// A chat run sends no PhaseExited: its fd is closed once Start returns.
+	eventually(t, 10*time.Second, "chat run's cgroup fd closed", func() bool { return cgroupFDsHeld(h.w.job(id)) == 0 })
 }
 
 // chatJob runs a batch fix to completion with an agent that, when started
