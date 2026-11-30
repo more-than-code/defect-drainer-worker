@@ -155,6 +155,12 @@ func (j *job) launch(d decision, leaseID string) {
 		StackSecrets: j.recordStackSecrets,
 		Reviewed:     func(t map[string]exec.ReviewedTree) { j.recordReviewed(gen, t) },
 	})
+	if err != nil || !out.Launched || spec.IsChat() {
+		// Start returned without leaving a goroutine behind (a chat run
+		// is synchronous): nothing of this run spawns any more. A launched
+		// fix run says so with PhaseExited.
+		defer j.runExited(gen)
+	}
 	if err != nil {
 		j.fail(gen, withCode(err))
 		return

@@ -2,11 +2,11 @@
 
 - **Status:** Accepted (records the existing design; written 2026-11-23)
 - **Defect:** DEF-20261123-document-why-worker-jobs-are-sandboxed-w-o22o
-- **Status note (2026-11-25):** the two gaps in §6 (no per-job cgroup limits,
-  no seccomp filter in the verify sandbox) were closed in PR #16. The §5 table
-  still shows the design as it was before that PR, for the comparison. §6
-  lists what the design does not give (corrected after the 2026-11-23
-  security review, DEF-…-2svt).
+- **Status note (2026-11-30):** the two gaps §6 names (no per-job cgroup
+  limits, no seccomp filter in the verify sandbox) are closed in 0.2.0-rc10
+  (PR #16). §2 and §5 describe the design with them; §6 keeps the gaps as
+  they were found, and lists what the design does not give (corrected after
+  the 2026-11-23 security review, DEF-…-2svt).
 - **Scope:** how `dd-worker` keeps one coding-agent job away from the host,
   the worker's own state and other jobs
 
@@ -37,7 +37,7 @@ and compares the options.
 
 ## 2. What the worker does today
 
-No containers. Six layers, each in code:
+No containers. Seven layers, each in code:
 
 | Layer | What it does | Where |
 |---|---|---|
@@ -46,7 +46,8 @@ No containers. Six layers, each in code:
 | The agent CLI's own sandbox, `strict` | A per-job `--settings` file turns Claude Code's sandbox on with `failIfUnavailable: true` and `allowUnsandboxedCommands: false`. On Linux that sandbox is bubblewrap; on macOS it is Seatbelt. Reads and edits are scoped to the job's dirs, web fetch and search are denied. | `agentadapter/claude/claude.go` (`Settings`) |
 | Hidden secrets | With the Claude adapter (the only one a worker runs; it declines the others), every path in `Host.DenyRead()` is denied to the shell and the file tools: `~/.ssh`, `~/.config`, `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.docker`, `~/.netrc`, the agent CLIs' config dirs, DD's database, clones, agent state and other jobs. | `exec/host.go` |
 | Egress allowlist | With the Claude adapter, the agent's shell has no network unless policy `agent_allowed_domains` lists exact hosts (narrowed further by the project). | `agentadapter/claude/claude.go` (`withNetwork`), `internal/worker/offer.go` |
-| Verify sandbox | Verify commands run in a separate bwrap sandbox built by the worker: `--unshare-all --unshare-net --cap-drop ALL --die-with-parent`, host read-only, secrets and state behind empty tmpfs, only the worktrees writable, `.git` read-only, network only through the worker's egress proxy. A start-up self-test gates the `verify_sandbox.v1` capability. | `internal/sandbox`, `internal/egress`, commit `e5c734c` |
+| Per-job limits and syscall filter | The unit delegates its cgroup (`Delegate=memory pids cpu`) and caps itself (`MemoryMax`, `TasksMax`); each job run gets its own cgroup v2 with memory, task and optional CPU limits, so one runaway build can't starve the host or the other jobs. A unit-wide `SystemCallFilter` deny list (kernel modules, `bpf`, `perf_event_open`, keyrings, `io_uring` and similar) covers the worker and the agent. | `internal/cgroup`, `internal/worker/limits.go`, `packaging/dd-worker.service` |
+| Verify sandbox | Verify commands run in a separate bwrap sandbox built by the worker: `--unshare-all --unshare-net --cap-drop ALL --die-with-parent`, host read-only, secrets and state behind empty tmpfs, only the worktrees writable, `.git` read-only, network only through the worker's egress proxy, and a deny-list seccomp filter (`--seccomp`). A start-up self-test gates the `verify_sandbox.v1` capability. | `internal/sandbox`, `internal/egress`, commit `e5c734c` |
 
 These are the same kernel features containers use (namespaces, read-only and
 tmpfs mounts, capability dropping), applied per process instead of per image.
@@ -131,9 +132,9 @@ slower than native disk for `node_modules`-sized trees.
 
 | Criterion | Current (OS sandbox) | Docker (rootful) | Rootless Podman | gVisor | Firecracker / Kata microVM |
 |---|---|---|---|---|---|
-| Isolation boundary | Namespaces, read-only and tmpfs mounts, dropped capabilities; shares the host kernel | Same class: namespaces, cgroups, default seccomp and AppArmor; shares the host kernel | Same class, and the runtime itself is unprivileged | User-space kernel: most host-kernel bugs unreachable | Hardware virtualisation: separate guest kernel. Strongest |
-| Kernel attack surface | full syscall set (verify sandbox has no seccomp filter) | reduced by default seccomp | reduced by default seccomp | small | small (KVM and virtio devices) |
-| Per-job CPU and memory caps | none per job: limits apply to the whole unit, and the unit sets none | cgroup limits per container | cgroup limits, if v2 delegation is set up | cgroup limits | fixed vCPUs and RAM per VM |
+| Isolation boundary | Namespaces, read-only and tmpfs mounts, dropped capabilities, per-job cgroups, seccomp; shares the host kernel | Same class: namespaces, cgroups, default seccomp and AppArmor; shares the host kernel | Same class, and the runtime itself is unprivileged | User-space kernel: most host-kernel bugs unreachable | Hardware virtualisation: separate guest kernel. Strongest |
+| Kernel attack surface | reduced: a deny-list seccomp filter in the verify sandbox, a looser `SystemCallFilter` on the whole unit | reduced by default seccomp | reduced by default seccomp | small | small (KVM and virtio devices) |
+| Per-job CPU and memory caps | cgroup v2 limits per job run, under the delegated unit cgroup (which has its own `MemoryMax` and `TasksMax`) | cgroup limits per container | cgroup limits, if v2 delegation is set up | cgroup limits | fixed vCPUs and RAM per VM |
 | Host tools and sign-ins | used directly | baked into images | baked into images | baked into images | baked into guest images |
 | Agent's own sandbox (bwrap) inside | yes, it is the sandbox | needs weakened seccomp/AppArmor | works with care (nested user namespaces) | unverified | yes (own kernel), at the cost of a full guest |
 | Privilege needed by the worker | none, where the distro allows unprivileged user namespaces (Ubuntu 24.04's AppArmor restricts them by default, so the host needs a profile or the sysctl) | root-equivalent daemon socket | none, but `subuid` and cgroup set-up | a runtime install by root | `/dev/kvm` access |
@@ -191,8 +192,7 @@ host setup guide, Resource limits and Verify sandbox.
 
 ## 7. Follow-ups
 
-- File the two gaps above as defects (per-job cgroup limits; seccomp in the
-  verify sandbox).
+- ~~File the two gaps above as defects~~: filed and closed in PR #16.
 - Measure the estimates on a Pi 4 and a Pi 5: bwrap start time and RSS
   against `docker run --rm` and `podman run --rm` with a Debian slim image,
   `dockerd`/`containerd` idle RSS, and a job image's size with Node, Claude
