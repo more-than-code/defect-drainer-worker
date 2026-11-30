@@ -27,7 +27,9 @@ make tidy-check            # no personal paths or hosts in the tree
 make worker-package-test   # install.sh in a throwaway debian:bookworm container
 ```
 
-CI runs all of these on every push and pull request to `main`.
+Pull requests go into `dev`, where CI runs `make vet`, `make tidy-check` and
+the unit tests without `-race`. The full set above runs on the release pull
+request from `dev` to `main` and on every push to `main`.
 
 Some rules the tests enforce:
 
