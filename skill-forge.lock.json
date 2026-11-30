@@ -3,13 +3,18 @@
   "registry": {
     "name": "skill-forge",
     "version": "1.4.0",
-    "commit": "78fd9b63ee1c55eb0cdb5ee70eb8e2459326afd6",
-    "lockIntegrity": "sha256-vecCcuzeIeDHBTGAD4+4upZv2VsTtPUp8C8OlSaAKFM="
+    "commit": "69443ef02bee87a3b0558079ccaecaff6d31eae9",
+    "lockIntegrity": "sha256-W8b7AL9guWaOyZ4oSorfncj3VbvLv2GnVzn58ZlOFac="
   },
   "skills": {
     "coding-discipline": {
-      "version": "0.3.1",
-      "integrity": "sha256-jS3r/aYrv7m5msRqm8PkAZqwyuVXNNTrNfMRiK1zMBg=",
+      "version": "0.3.3",
+      "integrity": "sha256-Bxz9mIokn4iY/Qur5VlKmimAqmFVf4CV/+6n69gxkQw=",
+      "source": "registry"
+    },
+    "contract-change": {
+      "version": "0.1.0",
+      "integrity": "sha256-mcaa06exEtWbIMEXcy6wWgHNMCmffHPkvZfxHOgzP3Y=",
       "source": "registry"
     },
     "security-baseline": {
