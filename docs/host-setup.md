@@ -337,6 +337,14 @@ prints `verify sandbox: ready`, or `unavailable (<reason>)`, for example
 `unavailable (bwrap: not found)`. A macOS worker has no verify sandbox: it
 skips every check.
 
+On rc9 and earlier units, `ProtectKernelTunables=yes` left `/proc/sys`
+read-only, and the sandbox reported `unavailable` with bwrap's "cannot open
+/proc/sys/user/max_user_namespaces: Read-only file system". From 0.2.0-rc10
+the unit reopens `/proc/sys/user` only (`ReadWritePaths=/proc/sys/user`). On
+an older install, the same line in a drop-in
+(`/etc/systemd/system/dd-worker.service.d/proc-sys-user.conf`, under
+`[Service]`) fixes it until the next upgrade.
+
 ### Resource limits
 
 From 0.2.0-rc10 the systemd unit bounds the whole worker, and the worker
