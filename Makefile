@@ -16,6 +16,7 @@ vet:
 
 # No personal paths, private hosts or names in the tracked tree.
 tidy-check:
+	sh scripts/tidy-check-test.sh
 	sh scripts/tidy-check.sh
 
 # Release assets in dist/: dd-worker_<V>_<os>_<arch>.tar.gz for each platform,
