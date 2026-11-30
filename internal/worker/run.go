@@ -150,9 +150,10 @@ func (j *job) launch(d decision, leaseID string) {
 		eh.ShotBin = shotBin()
 	}
 	out, err := exec.Start(ctx, eh, spec, runSink{j: j, gen: gen}, exec.Hooks{StackSecrets: j.recordStackSecrets})
-	if err != nil || !out.Launched {
-		// Start returned without leaving a goroutine behind: nothing of
-		// this run spawns any more. A launched run says so with PhaseExited.
+	if err != nil || !out.Launched || spec.IsChat() {
+		// Start returned without leaving a goroutine behind (a chat run
+		// is synchronous): nothing of this run spawns any more. A launched
+		// fix run says so with PhaseExited.
 		defer j.runExited(gen)
 	}
 	if err != nil {
