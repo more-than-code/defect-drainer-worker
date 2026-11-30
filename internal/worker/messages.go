@@ -34,9 +34,11 @@ func (w *Worker) takeMessages(ctx context.Context, j *job, f workerproto.Control
 	}
 	j.inbox = append(j.inbox, msgs...)
 	var p *exec.Proc
-	if interrupt && j.proc != nil && !j.proc.Group {
-		// Only the implementer is interrupted: a reviewer or a verify step
-		// finishes, and the messages wait for the next turn.
+	if interrupt && j.proc != nil && !j.proc.Group && !j.proc.Reaped() {
+		// Only a live implementer is interrupted: a reviewer or a verify
+		// step finishes, and the messages wait for the next turn. One that
+		// has already exited keeps its own exit status: a real failure is
+		// not taken for the interrupt.
 		j.interrupt = true
 		p = j.proc
 	}

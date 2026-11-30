@@ -102,6 +102,20 @@ func (r *run) emit(e Event) error {
 	if e.Message != nil {
 		m := *e.Message
 		m.Text = redact(m.Text)
+		if len(m.Links) > 0 {
+			links := make([]Link, len(m.Links))
+			for i, l := range m.Links {
+				links[i] = Link{URL: redact(l.URL), Title: redact(l.Title)}
+			}
+			m.Links = links
+		}
+		if len(m.Dropped) > 0 {
+			dropped := make([]string, len(m.Dropped))
+			for i, d := range m.Dropped {
+				dropped[i] = redact(d)
+			}
+			m.Dropped = dropped
+		}
 		e.Message = &m
 	}
 	if e.AgentRun != nil && e.AgentRun.StopReason != "" {

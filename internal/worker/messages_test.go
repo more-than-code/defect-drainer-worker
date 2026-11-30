@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	osexec "os/exec"
@@ -326,5 +327,39 @@ func TestInterruptDeliversAtOnce(t *testing.T) {
 	argv, _ := os.ReadFile(h.argv)
 	if !interrupted || !strings.Contains(string(argv), "stopped you mid-step") {
 		t.Fatalf("interrupted=%v argv:\n%s", interrupted, argv)
+	}
+}
+
+// dqww 1: a Send now that arrives after the implementer has exited (before
+// the loop untracks it) sets no interrupt, so a real exit error is not taken
+// for one. A live implementer is still interrupted.
+func TestInterruptOnlyALiveImplementer(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	ctl := workerproto.Control{Control: dexec.Control{Kind: dexec.ControlInterrupt, Messages: []dexec.InboxMessage{{ID: "jmsg_x", Text: "stop"}}}}
+
+	exited := &dexec.Proc{Cmd: osexec.Command("true")}
+	if err := exited.Cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = exited.Reap()
+	j := &job{id: "bjob_intx", w: h.w, live: true, proc: exited, msgSig: make(chan struct{}, 1)}
+	if r := h.w.takeMessages(context.Background(), j, ctl); !r.OK {
+		t.Fatalf("take %+v", r)
+	}
+	if j.interrupt || len(j.inbox) != 1 {
+		t.Fatalf("after exit: interrupt=%v inbox=%d", j.interrupt, len(j.inbox))
+	}
+
+	live := &dexec.Proc{Cmd: osexec.Command("sleep", "30")}
+	if err := live.Cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { live.Kill(); _ = live.Reap() })
+	j = &job{id: "bjob_inty", w: h.w, live: true, proc: live, msgSig: make(chan struct{}, 1)}
+	if r := h.w.takeMessages(context.Background(), j, ctl); !r.OK {
+		t.Fatalf("take %+v", r)
+	}
+	if !j.interrupt {
+		t.Fatal("live implementer not interrupted")
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/more-than-code/defect-drainer-worker/agentadapter"
@@ -224,6 +225,7 @@ type Proc struct {
 	Cmd      *exec.Cmd
 	waitOnce sync.Once
 	waitErr  error
+	reaped   atomic.Bool
 	// Group is set for a reviewer. Stop and Delete kill its process group.
 	// The implementer stays a normal process.
 	Group bool
@@ -261,6 +263,7 @@ func (p *Proc) Reap() error {
 				p.waitErr = nil
 			}
 		}
+		p.reaped.Store(true)
 		// The reviewer's post-reap kill is suppressed (R12). The implementer's
 		// descendants are the ones that must not outlive this Wait.
 		if !p.Group && pid > 0 {
@@ -269,6 +272,9 @@ func (p *Proc) Reap() error {
 	})
 	return p.waitErr
 }
+
+// Reaped reports that the child has exited and been waited for.
+func (p *Proc) Reaped() bool { return p != nil && p.reaped.Load() }
 
 // abandonStarted kills and reaps a child started for a job that has gone.
 func abandonStarted(cmd *exec.Cmd, flush func()) {
