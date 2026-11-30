@@ -38,8 +38,3 @@ Some rules the tests enforce:
   new dependency needs a maintainer's agreement first.
 - **Environment.** `agentadapter` reads no environment variables, and only
   `git/hostenv.go` may start `git` or `gh`.
-
-## Name
-
-The Defect Drainer name and logo are not licensed under the code licence;
-forks must use a different name. See [TRADEMARKS.md](TRADEMARKS.md).
