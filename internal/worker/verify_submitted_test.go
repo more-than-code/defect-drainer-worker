@@ -169,6 +169,17 @@ func TestVerifySubmittedPasses(t *testing.T) {
 	if len(got) != len(review.Lenses) || slices.Contains(got, "other") {
 		t.Fatalf("agent calls %v for %d lenses", got, len(review.Lenses))
 	}
+	// A clean review records what it saw, for ship's check (DEF-…-2svt).
+	if j := h.w.job(id); j == nil {
+		t.Fatal("job gone")
+	} else {
+		j.mu.Lock()
+		rt := j.meta.Reviewed["app"]
+		j.mu.Unlock()
+		if rt.Head != sha || len(rt.Files) != 64 {
+			t.Fatalf("reviewed tree %+v, want head %s", rt, sha)
+		}
+	}
 	// The submitted worktree is detached at the ref; the baseline ran in its
 	// own worktree at the base.
 	if head := gitIn(t, wt, "rev-parse", "HEAD"); head != sha {

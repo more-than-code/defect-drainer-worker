@@ -322,4 +322,8 @@ type Hooks struct {
 	// controls after the run (§17). They are never sent in an event. An
 	// error fails the run's setup.
 	StackSecrets func(values []string) error
+	// Reviewed receives, per repo, what DD's reviewers saw once a review
+	// ran and nothing changed the worktrees during it. A worker keeps it and
+	// refuses to ship a worktree that no longer matches (DEF-…-2svt).
+	Reviewed func(trees map[string]ReviewedTree)
 }

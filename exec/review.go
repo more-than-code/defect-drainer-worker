@@ -3,6 +3,7 @@ package exec
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1078,4 +1079,42 @@ func ReviewReadOnly(handoff string) []string {
 // ManifestHead is a worktree manifest with HEAD state and no files.
 func ManifestHead(repo, head, symRef string, detached bool) WtManifest {
 	return WtManifest{repo: repo, head: head, symRef: symRef, detached: detached}
+}
+
+// ReviewedTree is what DD's reviewers saw in one worktree: its HEAD and a
+// digest of every listed path (mode, size, content hash or link target).
+// Ship compares it with the worktree as it is then (DEF-…-2svt).
+type ReviewedTree struct {
+	Head  string `json:"head"`
+	Files string `json:"files"`
+}
+
+// Reviewed is m as a ReviewedTree.
+func (m WtManifest) Reviewed() ReviewedTree {
+	keys := make([]string, 0, len(m.files))
+	for k := range m.files {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	h := sha256.New()
+	for _, k := range keys {
+		f := m.files[k]
+		fmt.Fprintf(h, "%s\x00%t\x00%o\x00%d\x00%t\x00%x\x00%s\n", k, f.missing, uint32(f.mode), f.size, f.hashed, f.hash, f.link)
+	}
+	return ReviewedTree{Head: m.head, Files: hex.EncodeToString(h.Sum(nil))}
+}
+
+// CaptureReviewedTree captures one worktree the way review does, for the
+// check before ship. gitDir is the worktree's admin dir as the clone
+// registered it; a .git entry that no longer points there is an error.
+func CaptureReviewedTree(w git.WorktreeBinding, gitDir string) (ReviewedTree, error) {
+	real, err := filepath.EvalSymlinks(w.WorktreeAbs)
+	if err != nil {
+		return ReviewedTree{}, err
+	}
+	ms, err := CaptureWorktreeManifests([]git.WorktreeBinding{w}, map[string]string{w.Repo: real}, map[string]string{w.Repo: gitDir}, ManifestIO{})
+	if err != nil {
+		return ReviewedTree{}, err
+	}
+	return ms[0].Reviewed(), nil
 }
