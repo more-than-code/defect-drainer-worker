@@ -1,2 +1,8 @@
 bin/
 dist/
+/CLAUDE.local.md
+/.claude/settings.local.json
+
+# >>> skill-forge generated >>>
+/.agents/skills/*
+# <<< skill-forge generated <<<

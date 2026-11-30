@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "extends": [],
+  "skills": {
+    "dependencies": {
+      "security-baseline": "^0.1.0",
+      "coding-discipline": "^0.3.1",
+      "testing-strategy": "^0.1.4"
+    },
+    "shims": [
+      "claude-code"
+    ]
+  },
+  "generated": "ignored"
+}
