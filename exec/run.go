@@ -701,7 +701,10 @@ func (r *run) start() (Outcome, error) {
 			if r.sink.Cancelled() {
 				return
 			}
-			interrupted := messenger != nil && messenger.TakeInterrupt()
+			// An interrupt counts only when it stopped the child. One that
+			// arrived after the child exited on its own (Wait can still be
+			// draining output) leaves the child's own exit status (24fs).
+			interrupted := messenger != nil && messenger.TakeInterrupt() && StoppedBySignal(exitErr)
 			askedNow := false
 			if s.Messaging != nil {
 				askedNow = r.sendOutbox(outbox)

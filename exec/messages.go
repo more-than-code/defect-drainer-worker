@@ -3,10 +3,12 @@ package exec
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -216,6 +218,20 @@ func InboxPrompt(interrupted, answer bool) string {
 		lead = "Your question was answered: the answer is in INBOX.md. Read it now"
 	}
 	return lead + ", reply in OUTBOX.jsonl if they ask something, then continue executing BRIEF.md and PROCESS.md where you left off. The required artifacts are unchanged."
+}
+
+// StoppedBySignal reports whether a child's Wait error says a signal ended
+// it, or that it exited 130 after handling SIGINT (Send now's first signal).
+// An exit the child chose (0 or any other code) does not.
+func StoppedBySignal(err error) bool {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ProcessState == nil {
+		return false
+	}
+	if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return true
+	}
+	return ee.ExitCode() == 128+int(syscall.SIGINT)
 }
 
 // NoAnswerPrompt resumes an interactive job whose question timed out.

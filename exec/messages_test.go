@@ -3,6 +3,7 @@ package exec
 import (
 	"errors"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -114,5 +115,28 @@ func TestOutboxRefusesLinks(t *testing.T) {
 	os.WriteFile(path, []byte(`{"text":"mine"}`+"\n"), 0o644)
 	if msgs, _ := o.Read(); len(msgs) != 1 || msgs[0].Text != "mine" {
 		t.Fatalf("a plain outbox: %+v", msgs)
+	}
+}
+
+func TestStoppedBySignal(t *testing.T) {
+	run := func(script string) error {
+		return osexec.Command("sh", "-c", script).Run()
+	}
+	for _, c := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"exit 0", run("exit 0"), false},
+		{"exit 3", run("exit 3"), false},
+		{"exit 130", run("exit 130"), true},
+		{"killed", run("kill -KILL $$"), true},
+		{"interrupted", run("kill -INT $$"), true},
+		{"not started", errors.New("exec: not found"), false},
+	} {
+		if got := StoppedBySignal(c.err); got != c.want {
+			t.Errorf("%s: StoppedBySignal(%v) = %v, want %v", c.name, c.err, got, c.want)
+		}
 	}
 }
