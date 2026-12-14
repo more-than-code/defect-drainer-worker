@@ -72,6 +72,7 @@ var policySchema = policy.Schema{
 	"allow_verify_commands": policy.Bool,
 	"verify_commands":       policy.String,
 	"allow_ship":            policy.Bool,
+	"allow_eval":            policy.Bool,
 	"agent_allowed_domains": policy.Strings,
 	"max_cost_usd":          policy.Int,
 	"agent_browser":         policy.String,
@@ -105,6 +106,8 @@ type Policy struct {
 	MaxJobs             int
 	AllowVerifyCommands bool
 	AllowShip           bool
+	// AllowEval lets the host run eval jobs (§24). Default off.
+	AllowEval bool
 	// VerifyCommands is policy verify_commands: "sandbox" (the default)
 	// runs a project's checks in the verify sandbox, "off" skips them.
 	// AllowVerifyCommands is the deprecated allow_verify_commands, read
@@ -206,6 +209,7 @@ func loadPolicy(files policy.Files, skipOwner bool, uid func(os.FileInfo) (uint3
 		p.VerifyCommands = VerifyOff
 	}
 	p.AllowShip = v["allow_ship"].Bool
+	p.AllowEval = v["allow_eval"].Bool
 	p.AllowedDomains = v["agent_allowed_domains"].Strings
 	p.AgentBrowser = v["agent_browser"].String
 	p.DenySockets = v["agent_deny_sockets"].Strings
@@ -453,7 +457,7 @@ func (p Policy) Wire() workerproto.Policy {
 		Valid: p.Valid, Enabled: p.Valid && p.Enabled,
 		Orgs: nonNil(p.Orgs), Adapters: nonNil(p.Adapters), Repos: nonNil(p.Repos),
 		MinSandbox: p.MinSandbox, MaxTurns: p.MaxTurns, MaxWallSec: p.MaxWallSec,
-		VerifyCommands: p.VerifyCommands, AllowVerifyCommands: p.VerifyCommands == VerifySandbox, AllowShip: p.AllowShip,
+		VerifyCommands: p.VerifyCommands, AllowVerifyCommands: p.VerifyCommands == VerifySandbox, AllowShip: p.AllowShip, AllowEval: p.AllowEval,
 		AllowedDomains: nonNil(p.AllowedDomains), MaxCostUSD: p.MaxCostUSD,
 		Browser: p.AgentBrowser, MaskedSockets: []string{},
 		AllowedModels: p.AllowedModels, Postgres: p.AgentPostgres,
@@ -461,7 +465,7 @@ func (p Policy) Wire() workerproto.Policy {
 	}
 	if !p.Valid {
 		w.Orgs, w.Adapters, w.Repos = []string{}, []string{}, []string{}
-		w.VerifyCommands, w.AllowVerifyCommands, w.AllowShip = "", false, false
+		w.VerifyCommands, w.AllowVerifyCommands, w.AllowShip, w.AllowEval = "", false, false, false
 		w.AllowedDomains, w.MaxCostUSD, w.Browser, w.MaskedSockets = []string{}, 0, "", []string{}
 		w.AllowedModels, w.Postgres, w.ManagedURL = nil, "", ""
 	}

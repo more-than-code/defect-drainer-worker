@@ -292,6 +292,8 @@ type Event struct {
 	Delivered    *Delivered         `json:"delivered,omitempty"`
 	Waiting      *Waiting           `json:"waiting,omitempty"`
 	ChatRun      *ChatRun           `json:"chatRun,omitempty"`
+	// Eval is an eval run's record or the job's summary (§24).
+	Eval *EvalEvent `json:"eval,omitempty"`
 }
 
 // LogLine is one job-log line. Guarded lines (and every payload) are

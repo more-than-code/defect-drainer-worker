@@ -121,6 +121,7 @@ type Policy struct {
 	Adapters            []string `json:"adapters"`
 	AllowVerifyCommands bool     `json:"allow_verify_commands"`
 	AllowShip           bool     `json:"allow_ship"`
+	AllowEval           bool     `json:"allow_eval,omitempty"`
 	Repos               []string `json:"repos"`
 	MinSandbox          string   `json:"min_sandbox"`
 	MaxTurns            int      `json:"max_turns"`

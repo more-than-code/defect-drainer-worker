@@ -1022,6 +1022,14 @@ type ReviewAgentOpts struct {
 	// resumes read-only. A reviewer leaves both unset.
 	Chat     bool
 	ResumeID string
+	// Eval makes this one eval task run (worker protocol v1 §24): a fresh
+	// implementer that may edit Worktrees (the run's workspace) and never
+	// resumes. MaxBudgetUSD caps its spend in the CLI (0: none). LogDir is
+	// where agent.log goes (empty: Cwd); an eval keeps it out of the
+	// workspace it grades.
+	Eval         bool
+	MaxBudgetUSD float64
+	LogDir       string
 	// Register runs after Start and before Wait so the caller can publish the
 	// process. The returned func is the single Wait — pass spawnedProc.reap,
 	// because Cmd.Wait must not run twice. Nil uses Cmd.Wait.
@@ -1070,28 +1078,38 @@ func StartReviewAgent(opts ReviewAgentOpts) (ReviewResult, error) {
 	// Fresh process: the adapter's reviewer argv never resumes, and its
 	// sandbox and permissions are read-only.
 	role := agentadapter.Reviewer
-	if opts.Chat {
+	sandboxMode := "read-only"
+	switch {
+	case opts.Chat && opts.Eval:
+		return ReviewResult{}, fmt.Errorf("a run is either a chat or an eval")
+	case opts.Chat:
 		if opts.ResumeID == "" {
 			return ReviewResult{}, fmt.Errorf("chat run has no session to resume")
 		}
 		role = agentadapter.Chat
+	case opts.Eval:
+		if opts.ResumeID != "" {
+			return ReviewResult{}, fmt.Errorf("an eval run never resumes")
+		}
+		role, sandboxMode = agentadapter.Implementer, "workspace"
 	}
 	task := agentadapter.Task{
-		Role:       role,
-		ResumeID:   opts.ResumeID,
-		Handoff:    opts.Cwd,
-		Worktrees:  opts.Worktrees,
-		ReadOnly:   opts.ReadOnly,
-		Prompt:     prompt,
-		Model:      opts.Model,
-		MaxTurns:   maxTurns,
-		Sandbox:    "read-only",
-		Credential: opts.Credential,
-		StateDir:   opts.StateDir,
-		DenyRead:   opts.DenyRead,
-		DenyWrite:  opts.DenyWrite,
-		Timeout:    opts.Wall,
-		Env:        childBaseEnv(adapter, opts.StripEnv),
+		Role:         role,
+		ResumeID:     opts.ResumeID,
+		Handoff:      opts.Cwd,
+		Worktrees:    opts.Worktrees,
+		ReadOnly:     opts.ReadOnly,
+		Prompt:       prompt,
+		Model:        opts.Model,
+		MaxTurns:     maxTurns,
+		Sandbox:      sandboxMode,
+		Credential:   opts.Credential,
+		MaxBudgetUSD: opts.MaxBudgetUSD,
+		StateDir:     opts.StateDir,
+		DenyRead:     opts.DenyRead,
+		DenyWrite:    opts.DenyWrite,
+		Timeout:      opts.Wall,
+		Env:          childBaseEnv(adapter, opts.StripEnv),
 	}
 	if err := adapter.Prepare(task); err != nil {
 		return ReviewResult{}, err
@@ -1141,7 +1159,11 @@ func StartReviewAgent(opts ReviewAgentOpts) (ReviewResult, error) {
 	stream.onEnd = func(e AgentEnd) { end = e }
 	stream.onTool = func(raw []byte) { tools = append(tools, raw) }
 
-	logf, logErr := openAgentLog(opts.Cwd)
+	logDir := opts.Cwd
+	if opts.LogDir != "" {
+		logDir = opts.LogDir
+	}
+	logf, logErr := openAgentLog(logDir)
 	if logErr == nil {
 		var start int64
 		if st, serr := logf.Stat(); serr == nil {
