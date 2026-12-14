@@ -128,7 +128,10 @@ Set `orgs` to your org id, and `repos` to limit which repos this host works on.
 A project's verify commands run in the worker's verify sandbox (see
 [Verify sandbox](#verify-sandbox)); `verify_commands = "off"` skips them.
 `allow_ship = true` lets the worker push the job branch (the server opens the
-PR). The file must stay root-owned and not group- or world-writable, or the
+PR). `allow_eval = true` lets it run eval jobs (protocol §24): Claude Code with
+an API key runs a skill's eval suite with no network, and the suite's
+`command` checks run in the verify sandbox, so suites written for Node need
+Node on the host's `PATH`. The file must stay root-owned and not group- or world-writable, or the
 worker declines every job. `sudo sh install.sh status` shows how it reads it.
 
 ### Managing the policy from a host manager

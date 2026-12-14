@@ -49,6 +49,10 @@ max_jobs = 1
 # Push the job branch when the operator ships (serve opens the PR).
 allow_ship = true
 
+# Run eval jobs (protocol §24): needs claude with an API key in secrets.env.
+# Versions before 0.2.0-rc11 refuse this key: remove it before a rollback.
+# allow_eval = true
+
 # Hosts the agent's sandboxed shell may reach (exact lowercase hostnames, at
 # most 16, no wildcards or IP addresses). Unset or empty means no network.
 # Versions before 0.2.0-rc2 refuse this key: remove it before a rollback.

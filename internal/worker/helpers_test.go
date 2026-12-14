@@ -69,6 +69,7 @@ type harness struct {
 	verify   func(context.Context) (sandbox.Launcher, error)
 	bwrapLog string
 	cgroups  func() (*cgroup.Manager, error)
+	evalAPI  string
 }
 
 type harnessOpts struct {
@@ -82,6 +83,8 @@ type harnessOpts struct {
 	verify func(context.Context) (sandbox.Launcher, error)
 	// cgroups is Options.Cgroups (nil: no per-job cgroups).
 	cgroups func() (*cgroup.Manager, error)
+	// evalAPI is Options.EvalAPIBase (an eval judge's fake model API).
+	evalAPI string
 }
 
 const defaultPolicy = `enabled = true
@@ -123,6 +126,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	h.agent = fakeAgent(t, tmp, h.argv, o.agent)
 	h.verify = o.verify
 	h.cgroups = o.cgroups
+	h.evalAPI = o.evalAPI
 	if h.verify == nil {
 		bw := fakeBwrap(t, tmp)
 		h.bwrapLog = filepath.Join(tmp, "bwrap.log")
@@ -176,6 +180,7 @@ func (h *harness) launch(timing Timing) {
 		VerifySandbox:     h.verify,
 		Cgroups:           h.cgroups,
 		SelfUpdateRootDir: filepath.Join(h.tmp, "su-root"),
+		EvalAPIBase:       h.evalAPI,
 	})
 	if err != nil {
 		h.t.Fatal(err)

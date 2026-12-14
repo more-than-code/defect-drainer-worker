@@ -120,11 +120,17 @@ func (w *Worker) handleOffer(ctx context.Context, s *socket, f workerproto.Offer
 		live := existing.live
 		startedBy = existing.meta.Adapter
 		verified := existing.meta.Spec.VerifySubmitted()
+		eval := existing.meta.Spec.Kind == exec.KindEval
 		existing.mu.Unlock()
 		if verified {
 			// §16: a submitted ref is verified once; a new submit is a new job.
 			release()
 			w.decline(s, f, workerproto.DeclineBadSpec, "a verify_submitted job does not rerun")
+			return
+		}
+		if eval {
+			release()
+			w.decline(s, f, workerproto.DeclineBadSpec, "an eval job does not rerun")
 			return
 		}
 		if live {
@@ -279,6 +285,9 @@ func (w *Worker) evaluate(ctx context.Context, f workerproto.Offer, startedBy st
 	if spec.Mode != f.Mode && !(f.Mode == exec.ModeFresh && spec.VerifySubmitted()) {
 		return declineOf(workerproto.DeclineBadSpec, "spec mode differs from the offer")
 	}
+	if spec.Kind == exec.KindEval && f.Mode != exec.ModeFresh {
+		return declineOf(workerproto.DeclineBadSpec, "an eval job does not rerun")
+	}
 	return w.applyPolicy(spec, f.Adapter, f.Model, startedBy)
 }
 
@@ -300,6 +309,13 @@ func validateSpec(s exec.JobSpec) error {
 	}
 	switch s.Kind {
 	case exec.KindBatchFix, exec.KindTestRun:
+		if s.Eval != nil {
+			return errors.New("eval fields need kind eval")
+		}
+	case exec.KindEval:
+		if err := validateEval(s); err != nil {
+			return err
+		}
 	default:
 		return fmt.Errorf("unknown kind %q", s.Kind)
 	}
@@ -362,6 +378,8 @@ func validateSpec(s exec.JobSpec) error {
 			return errors.New("worktree branch must be dd/<job_id>/<repo>")
 		case s.Kind == exec.KindTestRun && wt.Branch != "":
 			return errors.New("a test run's worktrees are detached")
+		case s.Kind == exec.KindEval && wt.Branch != "":
+			return errors.New("an eval job's worktree is detached")
 		}
 		if wt.BaseBranch != "" && !validRef(wt.BaseBranch) {
 			return errors.New("invalid base branch")
@@ -554,6 +572,14 @@ func (w *Worker) applyPolicy(spec exec.JobSpec, offerAdapter, offerModel, starte
 	if !agentadapter.Confines(h.adapter) {
 		return declineOf(workerproto.DeclinePolicyDenied, "adapter "+chosen+" does not enforce the worker's deny lists and egress allowlist; this worker runs only adapters that do (claude)")
 	}
+	if spec.Kind == exec.KindEval {
+		if !pol.AllowEval {
+			return declineOf(workerproto.DeclinePolicyDenied, workerproto.DetailEvalOff)
+		}
+		if chosen != string(agentadapter.Claude) || h.cred.Mode != agentadapter.APIKey {
+			return declineOf(workerproto.DeclinePolicyDenied, workerproto.DetailEvalNeedsKey)
+		}
+	}
 	if !pol.ModelAllowed(chosen, model) {
 		shown := model
 		if shown == "" {
@@ -660,6 +686,10 @@ func (w *Worker) applyPolicy(spec exec.JobSpec, offerAdapter, offerModel, starte
 	domains, dropped := intersectHosts(out.Project.AgentHosts, pol.AllowedDomains)
 	for _, d := range dropped {
 		notes = append(notes, "host policy: network host dropped: "+d)
+	}
+	if out.Kind == exec.KindEval {
+		// §24: every eval run and its grading have no network.
+		domains = nil
 	}
 	d := decision{spec: out, host: h, notes: notes, domains: domains}
 	w.applyBrowser(&d, pol, chosen)
@@ -990,3 +1020,36 @@ func validateStackEnv(env map[string]string, names map[string]bool, postgres, si
 	}
 	return nil
 }
+
+// validateEval is §24's spec shape: one detached worktree, a model, the
+// eval fields, and nothing a fix or test run carries.
+func validateEval(s exec.JobSpec) error {
+	e := s.Eval
+	switch {
+	case e == nil:
+		return errors.New("an eval job without eval")
+	case s.Mode != exec.ModeFresh:
+		return errors.New("an eval job runs fresh only")
+	case len(s.Worktrees) != 1:
+		return errors.New("an eval job reads exactly one repo")
+	case s.Model == "":
+		return errors.New("an eval job needs a model")
+	case s.Fix != nil || s.TestRun != nil || s.Chat != nil || s.Messaging != nil || len(s.DefectIDs) > 0 || len(s.HarvestIDs) > 0:
+		return errors.New("an eval job carries no defects, test run or messages")
+	case len(s.Project.VerifyCommands) > 0 || len(s.Project.JobStack) > 0 || s.Project.Browser:
+		return errors.New("an eval job has no verify commands, job stack or browser")
+	case !exec.ValidEvalPath(e.Suite) || !strings.HasSuffix(e.Suite, ".json"):
+		return errors.New("invalid eval.suite")
+	case !exec.ValidEvalPath(e.Artifact):
+		return errors.New("invalid eval.artifact")
+	case !exec.ValidEvalName(e.Name):
+		return errors.New("invalid eval.name")
+	case !(e.MaxCostUSD >= 1 && e.MaxCostUSD <= 100):
+		return errors.New("eval.maxCostUsd must be 1 to 100")
+	case !validPrice(e.JudgePrice.InputPerMTokUSD) || !validPrice(e.JudgePrice.OutputPerMTokUSD):
+		return errors.New("invalid eval.judgePrice")
+	}
+	return nil
+}
+
+func validPrice(v float64) bool { return v > 0 && v <= 1000 }

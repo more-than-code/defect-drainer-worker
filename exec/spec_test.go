@@ -86,6 +86,8 @@ func fullSpec() JobSpec {
 		BaselineWorktrees: []git.WorktreeBinding{{Repo: "web", PrimaryAbs: "/p/web", WorktreeAbs: "/b/web", Branch: "base", RepoURL: "git@x:web.git", BaseRef: "main", BaseBranch: "main", BaseSource: "local"}},
 		Messaging:         &MessagingSpec{Autonomy: AutonomyInteractive, AskTimeoutSec: 600, MaxQuestions: 3, AskedSoFar: 1},
 		Chat:              &ChatSpec{Messages: []InboxMessage{fullInbox()}, MaxTurns: 20, MaxWallSec: 600, MaxCostUSD: 1},
+		Eval: &EvalSpec{Suite: "evals/a/suite.json", Artifact: "skills/a", Name: "a", MaxCostUSD: 10,
+			JudgePrice: EvalPrice{InputPerMTokUSD: 3, OutputPerMTokUSD: 15}},
 	}
 }
 
@@ -123,6 +125,11 @@ func fullEvents() []Event {
 		{Kind: EventWaiting, JobID: "bjob_1", Lines: lines, Waiting: &Waiting{Until: "2026-11-25T00:30:00Z", Answered: true, TimedOut: true}},
 		{Kind: EventChat, JobID: "bjob_1", Lines: lines, ChatRun: &ChatRun{Turns: 2, CostUSD: 0.1, SessionID: "s", Answered: []string{"jmsg_1"}, Error: "e", Changed: true, OverBudget: true,
 			CostByModel: map[string]agentadapter.ModelCost{"claude-sonnet-4-5": {CostUSD: 0.1, InputTokens: 1, OutputTokens: 2}}}},
+		{Kind: EventEval, JobID: "bjob_1", Lines: lines, Eval: &EvalEvent{
+			Record: &EvalRecord{N: 1, Task: "t", Config: EvalCandidate, Repeat: 1, Passed: true, Asserts: []EvalAssert{{Type: "command", Pass: true, Error: "e", Reason: "r"}},
+				Turns: 3, CostUSD: 0.2, JudgeCostUSD: 0.01, WallMs: 9, InputTokens: 1, OutputTokens: 2, Error: "wall"},
+			Summary: &EvalSummary{Runs: 1, Total: 2, CostUSD: 0.21, StoppedBy: EvalStoppedCostCap, Skipped: []string{"previous"},
+				Tasks: []EvalTaskSummary{{Task: "t", Config: EvalCandidate, Runs: 1, Passed: 1}}}}},
 	}
 }
 

@@ -2,6 +2,8 @@ package exec
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,6 +46,8 @@ const (
 	evalMaxRegexFile    = 1 << 20
 	evalMaxReply        = 8 << 10
 	evalMaxDiffText     = 32 << 10
+	evalMaxFileText     = 16 << 10
+	evalMaxWalk         = 20000
 	evalMaxReason       = 300
 	evalJudgeMinBudget  = 0.05
 	evalJudgeMaxTokens  = 512
@@ -339,14 +343,20 @@ func copyEvalTree(src, dst string) error {
 	})
 }
 
-// evalTreeFiles maps each regular file under root (slash paths) to its
-// bytes' identity, leaving out the agent's cache dir. A symlink counts as
-// a file whose identity is its target.
+// evalTreeFiles maps each file under root (slash paths) to an identity
+// of its bytes (sha256), leaving out the agent's cache dir. A symlink's
+// identity is its target; a special file, or a file with more than one
+// link (the agent may not smuggle another file's bytes into the grade),
+// is "special" and never read. At most evalMaxWalk entries are looked at.
 func evalTreeFiles(root string) (map[string]string, error) {
 	out := map[string]string{}
+	seen := 0
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if seen++; seen > evalMaxWalk {
+			return fmt.Errorf("over %d entries", evalMaxWalk)
 		}
 		rel, err := filepath.Rel(root, p)
 		if err != nil {
@@ -364,18 +374,58 @@ func evalTreeFiles(root string) (map[string]string, error) {
 			out[rel] = "link:" + t
 			return nil
 		}
-		if !d.Type().IsRegular() {
-			out[rel] = "special"
-			return nil
-		}
-		b, err := os.ReadFile(p)
+		fi, err := d.Info()
 		if err != nil {
 			return err
 		}
-		out[rel] = string(b)
+		if !fi.Mode().IsRegular() || linkCount(fi) > 1 {
+			out[rel] = "special"
+			return nil
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		h := sha256.New()
+		_, err = io.Copy(h, f)
+		_ = f.Close()
+		if err != nil {
+			return err
+		}
+		out[rel] = hex.EncodeToString(h.Sum(nil))
 		return nil
 	})
 	return out, err
+}
+
+// linkCount is a file's hard link count (1 where the system has none).
+func linkCount(fi os.FileInfo) uint64 {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Nlink)
+	}
+	return 1
+}
+
+// evalFileText is a file's text for the judge: a regular, singly linked
+// file of the tree, cut to evalMaxFileText.
+func evalFileText(root, rel string, identity string) string {
+	if identity == "special" || strings.HasPrefix(identity, "link:") {
+		return "(" + identity + ")"
+	}
+	p := filepath.Join(root, filepath.FromSlash(rel))
+	if noLinkBelow(root, p) != nil {
+		return "(unreadable)"
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return "(unreadable)"
+	}
+	defer f.Close()
+	b, _ := io.ReadAll(io.LimitReader(f, evalMaxFileText+1))
+	if len(b) > evalMaxFileText {
+		return string(b[:evalMaxFileText]) + "\n[cut]"
+	}
+	return string(b)
 }
 
 // evalChanged lists the files added, removed or changed in ws against the
@@ -406,28 +456,25 @@ func sortStrings(s []string) {
 
 // evalDiffText is the changed files for the judge: each file's new text
 // (or "(removed)"), cut to evalMaxDiffText in all.
-func evalDiffText(changed []string, before, after map[string]string) string {
+func evalDiffText(changed []string, fixture, ws string, before, after map[string]string) string {
 	var b strings.Builder
 	for _, f := range changed {
 		if b.Len() >= evalMaxDiffText {
 			b.WriteString("\n[more files cut]\n")
 			break
 		}
-		v, ok := after[f]
+		a, inAfter := after[f]
+		bf, inBefore := before[f]
 		switch {
-		case !ok:
+		case !inAfter:
 			fmt.Fprintf(&b, "=== %s (removed)\n", f)
-		case before[f] == "":
-			fmt.Fprintf(&b, "=== %s (added)\n%s\n", f, v)
+		case !inBefore:
+			fmt.Fprintf(&b, "=== %s (added)\n%s\n", f, evalFileText(ws, f, a))
 		default:
-			fmt.Fprintf(&b, "=== %s (changed; before)\n%s\n=== %s (after)\n%s\n", f, before[f], f, v)
+			fmt.Fprintf(&b, "=== %s (before)\n%s\n=== %s (after)\n%s\n", f, evalFileText(fixture, f, bf), f, evalFileText(ws, f, a))
 		}
 	}
-	s := b.String()
-	if len(s) > evalMaxDiffText {
-		s = s[:evalMaxDiffText] + "\n[cut]\n"
-	}
-	return s
+	return clip(b.String(), evalMaxDiffText)
 }
 
 // clip cuts s to n bytes on a rune boundary.
@@ -697,7 +744,7 @@ func (r *run) evalOne(suite *evalSuite, t evalTask, cfg string, rep, n int, arti
 				break
 			}
 			var cost float64
-			out, cost = r.evalJudge(a, t.Prompt, reply, evalDiffText(changed, before, after))
+			out, cost = r.evalJudge(a, t.Prompt, reply, evalDiffText(changed, t.fixtureAbs, ws, before, after))
 			rec.JudgeCostUSD += cost
 		}
 		out.Reason = clip(r.redactKey(out.Reason), evalMaxReason)
@@ -753,7 +800,7 @@ func evalRegex(ws string, a evalAssert) EvalAssert {
 	p := filepath.Join(ws, filepath.FromSlash(a.File))
 	match := false
 	if noLinkBelow(ws, p) == nil {
-		if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+		if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() && linkCount(fi) == 1 {
 			if fi.Size() > evalMaxRegexFile {
 				out.Error = "file over 1 MiB"
 				return out
@@ -829,3 +876,7 @@ func (h Host) RunEvalCommand(ctx context.Context, dir, command string, onLog Ver
 	}
 	return 0, "", err
 }
+
+// ValidEvalPath reports a suite or artifact path the worker reads: clean,
+// relative, inside the repo.
+func ValidEvalPath(p string) bool { return len(p) <= 512 && cleanRel(p) }
