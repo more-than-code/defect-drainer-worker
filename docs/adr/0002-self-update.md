@@ -163,6 +163,35 @@ run's commit is on `main` before tapping approve. An optional extra
 hardening is a custom OIDC subject that includes `job_workflow_ref`, with
 the trust policy matching it.
 
+**Tagging from the release-tag workflow (2026-12-14, DD loie).** So that a
+release needs no local tag push, `.github/workflows/release-tag.yml`
+(manual run on `main`, inputs `version` and an optional `commit` on
+`main`) creates the annotated `v*` tag through the API with
+`GITHUB_TOKEN` and then dispatches `release.yml` at that tag. A dispatch
+made with `GITHUB_TOKEN` starts a run, unlike the tag push, and the run
+has `github.ref` = `refs/tags/vX.Y.Z` and the workflow ref
+`release.yml@refs/tags/vX.Y.Z`, so every check above and the AWS trust
+are unchanged. The tagging job waits in its own environment,
+`release-tag` (admits only `main`, the maintainer as required reviewer).
+For `GITHUB_TOKEN` to create the tag, the `v*` tag rules are split in two
+rulesets: one restricts **creation** only and lists repository admins and
+GitHub Actions as bypass actors; the other keeps **update** and
+**deletion** for repository admins only, so GitHub itself still refuses a
+workflow that moves or deletes a release tag. The `release-tag`
+environment, with its required reviewer and `main`-only branch policy,
+must exist before GitHub Actions gets the creation bypass: a job naming
+an environment that does not exist creates it with no protection rules.
+The creation bypass widens who can create a `v*` tag from
+repository admins to any workflow run that a writer starts with
+`contents: write`, including one on a branch whose workflow file was
+edited. In this repository the writers are the maintainer and the
+maintainer's own sessions, so the residual risk is the one in §2 item 4,
+and the approver's check that the run's commit is on `main` before
+approving the signing run (above) carries more weight: an edited
+`release.yml` at a tag skips its own `check` job. While the compiled keys
+are the placeholder there is no signing approval at all. Pushing a tag by
+hand keeps working.
+
 **Rotation and revocation.** Disabling the release key in KMS stops all
 signing at once. A key is added to or removed from `PublicKeys` only by a
 release signed with a key hosts already trust: after a compromise, the
