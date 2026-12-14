@@ -9,12 +9,18 @@
 # A tag with a -pre suffix (v0.2.0-rc1) is a pre-release. The tag is both
 # the Go module version and the release; the binary's version is the tag
 # without the v.
+# Started by a pushed tag, or by release-tag.yml, which creates the tag
+# through the API and dispatches this workflow at it (a tag made with
+# GITHUB_TOKEN starts no push run). A run dispatched at the tag has the same
+# github.ref and workflow ref as a pushed one, so every check below holds; a
+# run dispatched at a branch stops in the check job.
 # This workflow never deploys.
 name: release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions: {}
 
@@ -44,6 +50,10 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "::error::not started at a tag ($GITHUB_REF): no release"
+            exit 1
+          fi
           if ! [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$ ]]; then
             echo "::error::tag is not vX.Y.Z or vX.Y.Z-pre"
             exit 1

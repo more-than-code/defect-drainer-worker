@@ -49,12 +49,15 @@ Don't repeat the heavy suites locally or per PR. Run
 
 ## Releases
 
-A release is a pushed tag `vX.Y.Z` on a commit that is on `main`
-(`.github/workflows/release.yml`): CI runs the gates, builds the tarballs and
+A release is a tag `vX.Y.Z` on a commit that is on `main`
+(`.github/workflows/release.yml`), pushed by hand or created by a manual
+run of `.github/workflows/release-tag.yml` on `main` (it waits for the
+maintainer's approval in the `release-tag` environment, then starts
+`release.yml` at the tag): CI runs the gates, builds the tarballs and
 publishes a GitHub Release; once `internal/release.PublicKeys` holds the real
 keys, the `release` environment's sign job signs `SHA256SUMS` with AWS KMS
 after a maintainer approves it (`docs/adr/0002-self-update.md` §3). Agents
-never approve that deployment, edit the environment or its variables, or
+never approve either deployment, edit the environments or their variables, or
 change `PublicKeys` without the maintainer's word. The tag is also the Go
 module version the control plane pins. Only a maintainer tags a release, and
 the control plane's pin is bumped in its own PR.

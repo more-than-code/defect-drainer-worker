@@ -1,0 +1,95 @@
+# Starts a dd-worker release without a local tag push (DD loie): creates the
+# annotated tag vX.Y.Z on a commit that is on main, then starts release.yml
+# at that tag. A tag made with GITHUB_TOKEN starts no push workflow, but a
+# workflow_dispatch made with it does, and a run dispatched at the tag sees
+# the same github.ref (refs/tags/vX.Y.Z) and workflow ref as a pushed tag, so
+# release.yml's checks and its signing path run unchanged.
+#
+# Started by Actions → release-tag → Run workflow (on main), the GitHub
+# mobile app, or the REST API:
+#   POST /repos/{owner}/{repo}/actions/workflows/release-tag.yml/dispatches
+#   {"ref":"main","inputs":{"version":"X.Y.Z"}}
+# The job waits in the `release-tag` environment for the maintainer's
+# approval. The tag is never moved: if it already exists on the same commit
+# (a re-run), only the release is started again; on another commit, the run
+# fails. Pushing a tag by hand keeps working. This workflow runs no code from
+# the repository and never deploys.
+name: release-tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to release, X.Y.Z or X.Y.Z-pre (no v)"
+        required: true
+      commit:
+        description: "Optional: the commit on main to tag (7 to 40 hex characters). Empty: main's tip"
+        required: false
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.repository == 'more-than-code/defect-drainer-worker' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release-tag
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Create the tag and start the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::version is not X.Y.Z or X.Y.Z-pre"; exit 1
+          fi
+          tag="v$VERSION"
+          if [ -z "$COMMIT" ]; then
+            COMMIT=main
+          elif ! [[ "$COMMIT" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::commit is not 7 to 40 lowercase hex characters"; exit 1
+          fi
+          sha=$(gh api "repos/$GH_REPO/commits/$COMMIT" --jq .sha)
+          status=$(gh api "repos/$GH_REPO/compare/$sha...main" --jq .status)
+          case "$status" in
+          ahead | identical) ;;
+          *) echo "::error::$sha is not on main ($status): no release"; exit 1 ;;
+          esac
+
+          # The tag's commit, or nothing when the tag does not exist yet.
+          tagged=""
+          if ref=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha' 2>/dev/null); then
+            read -r type obj <<<"$ref"
+            if [ "$type" = tag ]; then
+              obj=$(gh api "repos/$GH_REPO/git/tags/$obj" --jq .object.sha)
+            fi
+            tagged=$obj
+          fi
+          if [ -n "$tagged" ] && [ "$tagged" != "$sha" ]; then
+            echo "::error::$tag already points at $tagged, not $sha: a tag is never moved"; exit 1
+          fi
+          if [ -z "$tagged" ]; then
+            obj=$(gh api "repos/$GH_REPO/git/tags" -f tag="$tag" -f message="dd-worker $VERSION" \
+              -f object="$sha" -f type=commit --jq .sha)
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$obj" --silent
+            echo "Created $tag on $sha"
+          else
+            echo "$tag is already on $sha: starting the release again"
+          fi
+
+          gh api "repos/$GH_REPO/actions/workflows/release.yml/dispatches" -f ref="$tag" --silent
+          {
+            echo "### $tag on $sha"
+            echo
+            echo "release.yml started at $tag: Actions → release. Its sign job waits for the maintainer's approval when the release keys are real."
+          } >> "$GITHUB_STEP_SUMMARY"
