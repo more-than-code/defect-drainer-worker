@@ -3,10 +3,12 @@ package exec
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -216,6 +218,21 @@ func InboxPrompt(interrupted, answer bool) string {
 		lead = "Your question was answered: the answer is in INBOX.md. Read it now"
 	}
 	return lead + ", reply in OUTBOX.jsonl if they ask something, then continue executing BRIEF.md and PROCESS.md where you left off. The required artifacts are unchanged."
+}
+
+// ExitedWithOwnCode reports whether a child's Wait error is an exit code
+// the child chose for itself: not 0, not ended by a signal, and not 130,
+// the exit of a CLI that handled Send now's SIGINT.
+func ExitedWithOwnCode(err error) bool {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ProcessState == nil {
+		return false
+	}
+	if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return false
+	}
+	code := ee.ExitCode()
+	return code != 0 && code != 128+int(syscall.SIGINT)
 }
 
 // NoAnswerPrompt resumes an interactive job whose question timed out.

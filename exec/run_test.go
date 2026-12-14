@@ -1,6 +1,7 @@
 package exec
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -84,3 +85,40 @@ func TestHostDenyReadAndCredential(t *testing.T) {
 }
 
 var timeZero = parseCutoff("")
+
+// goneSink is a job deleted while its brief was being written: every event
+// is refused as inactive.
+type goneSink struct{ recordingSink }
+
+func (s *goneSink) Apply(Event) error { return ErrInactive }
+func (s *goneSink) Gone() bool        { return true }
+func (s *goneSink) Cancelled() bool   { return true }
+
+// htsh 5 (worker PR #19): a job with messages on, deleted while its brief
+// was written, stops quietly at the handoff check, before MESSAGES.md is
+// written: a handoff the deletion has not removed yet gets nothing more, and
+// one it removed does not fail the start.
+func TestDeletedJobWithMessagesStopsQuietly(t *testing.T) {
+	for _, removed := range []bool{false, true} {
+		handoff := t.TempDir()
+		if removed {
+			handoff = filepath.Join(handoff, "gone")
+		}
+		testDeletedJobWithMessages(t, handoff)
+	}
+}
+
+func testDeletedJobWithMessages(t *testing.T, handoff string) {
+	t.Helper()
+	spec := JobSpec{JobID: "bjob_gone", Handoff: handoff, Messaging: &MessagingSpec{}}
+	out, err := Start(context.Background(), Host{}, spec, &goneSink{}, Hooks{})
+	if err != nil {
+		t.Fatalf("start = %v, want a quiet stop", err)
+	}
+	if out != (Outcome{}) {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if _, err := os.Stat(filepath.Join(handoff, "MESSAGES.md")); !os.IsNotExist(err) {
+		t.Fatalf("MESSAGES.md written for a deleted job: %v", err)
+	}
+}
