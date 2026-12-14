@@ -686,6 +686,8 @@ func (r *run) start() (Outcome, error) {
 		nextPrompt := ""
 		for {
 			exitErr = curProc.Reap()
+			// The child's own exit, before a CLI-flagged error replaces it.
+			ownExit := ExitedWithOwnCode(exitErr)
 			if curFlush != nil {
 				curFlush()
 			}
@@ -701,10 +703,12 @@ func (r *run) start() (Outcome, error) {
 			if r.sink.Cancelled() {
 				return
 			}
-			// An interrupt counts only when it stopped the child. One that
-			// arrived after the child exited on its own (Wait can still be
-			// draining output) leaves the child's own exit status (24fs).
-			interrupted := messenger != nil && messenger.TakeInterrupt() && StoppedBySignal(exitErr)
+			// An interrupt does not override a non-zero exit code the child
+			// chose: one that arrived after the child had already failed
+			// (Wait can still be draining output) leaves that failure (24fs).
+			// A child stopped by the signal, or one that exited 0 or 130 after
+			// handling it (Claude exits 0 with is_error), was interrupted.
+			interrupted := messenger != nil && messenger.TakeInterrupt() && !ownExit
 			askedNow := false
 			if s.Messaging != nil {
 				askedNow = r.sendOutbox(outbox)

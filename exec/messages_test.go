@@ -118,7 +118,7 @@ func TestOutboxRefusesLinks(t *testing.T) {
 	}
 }
 
-func TestStoppedBySignal(t *testing.T) {
+func TestExitedWithOwnCode(t *testing.T) {
 	run := func(script string) error {
 		return osexec.Command("sh", "-c", script).Run()
 	}
@@ -129,14 +129,14 @@ func TestStoppedBySignal(t *testing.T) {
 	}{
 		{"nil", nil, false},
 		{"exit 0", run("exit 0"), false},
-		{"exit 3", run("exit 3"), false},
-		{"exit 130", run("exit 130"), true},
-		{"killed", run("kill -KILL $$"), true},
-		{"interrupted", run("kill -INT $$"), true},
+		{"exit 3", run("exit 3"), true},
+		{"exit 130", run("exit 130"), false},
+		{"killed", run("kill -KILL $$"), false},
+		{"interrupted", run("kill -INT $$"), false},
 		{"not started", errors.New("exec: not found"), false},
 	} {
-		if got := StoppedBySignal(c.err); got != c.want {
-			t.Errorf("%s: StoppedBySignal(%v) = %v, want %v", c.name, c.err, got, c.want)
+		if got := ExitedWithOwnCode(c.err); got != c.want {
+			t.Errorf("%s: ExitedWithOwnCode(%v) = %v, want %v", c.name, c.err, got, c.want)
 		}
 	}
 }

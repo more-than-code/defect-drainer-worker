@@ -400,3 +400,40 @@ func TestInterruptKeepsTheChildsOwnExitStatus(t *testing.T) {
 		t.Fatalf("done = %+v: the failed iteration was resumed\n%s", d, joinLines(events))
 	}
 }
+
+// 24fs review: Claude in print mode handles Send now's SIGINT by writing an
+// is_error result (error_during_execution) and exiting 0. That is still the
+// interrupt: the loop resumes with the inbox instead of failing the job.
+func TestInterruptResumesAClaudeThatExitsZero(t *testing.T) {
+	fixture := claudeFixture(t, "c1-basic")
+	result := `{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"504d6a57-e6de-43e7-ab1f-b75a2abc5655"}`
+	agent := "n=$(cat .iter 2>/dev/null || echo 0); n=$((n+1)); echo $n > .iter\n" +
+		"if [ $n = 1 ]; then grep -v '\"type\":\"result\"' '" + fixture + "'; trap 'echo '\\''" + result + "'\\''; exit 0' INT; touch started; sleep 30 & wait; exit 0; fi\n" +
+		"grep -q 'one more thing' INBOX.md || exit 3\n" +
+		fixArtifacts(testDefect) + "cat '" + fixture + "'\nexit 0\n"
+	h := newHarness(t, harnessOpts{agent: agent})
+	id := "bjob_int24c"
+	spec := fixSpec(id)
+	spec.Caps.AgentMaxIters = 3
+	spec.Messaging = &dexec.MessagingSpec{}
+	h.offerJob(spec, nil)
+	eventually(t, 30*time.Second, "agent started", func() bool {
+		_, err := os.Stat(filepath.Join(h.paths.Handoff(id), "started"))
+		return err == nil
+	})
+	r := h.controlAndWait(id, "rq_int24c", dexec.Control{Kind: dexec.ControlInterrupt, Messages: []dexec.InboxMessage{{ID: "jmsg_24c", Text: "one more thing"}}}, 1)
+	if !r.OK {
+		t.Fatalf("interrupt %+v", r)
+	}
+	d := h.waitDone(id, 60*time.Second)
+	events := h.fs.jobEvents(id)
+	interrupted := false
+	for _, e := range events {
+		if e.Delivered != nil && e.Delivered.Interrupted {
+			interrupted = true
+		}
+	}
+	if d.State != "completed" || !interrupted {
+		t.Fatalf("done = %+v interrupted=%v\n%s", d, interrupted, joinLines(events))
+	}
+}
