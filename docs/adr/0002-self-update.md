@@ -173,8 +173,15 @@ has `github.ref` = `refs/tags/vX.Y.Z` and the workflow ref
 `release.yml@refs/tags/vX.Y.Z`, so every check above and the AWS trust
 are unchanged. The tagging job waits in its own environment,
 `release-tag` (admits only `main`, the maintainer as required reviewer).
-For `GITHUB_TOKEN` to create the tag, the `v*` tag ruleset lists GitHub
-Actions as a bypass actor. That widens who can create a `v*` tag from
+For `GITHUB_TOKEN` to create the tag, the `v*` tag rules are split in two
+rulesets: one restricts **creation** only and lists repository admins and
+GitHub Actions as bypass actors; the other keeps **update** and
+**deletion** for repository admins only, so GitHub itself still refuses a
+workflow that moves or deletes a release tag. The `release-tag`
+environment, with its required reviewer and `main`-only branch policy,
+must exist before GitHub Actions gets the creation bypass: a job naming
+an environment that does not exist creates it with no protection rules.
+The creation bypass widens who can create a `v*` tag from
 repository admins to any workflow run that a writer starts with
 `contents: write`, including one on a branch whose workflow file was
 edited. In this repository the writers are the maintainer and the
