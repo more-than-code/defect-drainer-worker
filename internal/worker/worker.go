@@ -89,6 +89,9 @@ type Options struct {
 	// SelfUpdateRootDir is where the root step writes result.json
 	// (tests; "": selfupdate.DefaultRootDir).
 	SelfUpdateRootDir string
+	// EvalAPIBase points an eval job's judge at a fake model API (tests;
+	// "": the Anthropic API).
+	EvalAPIBase string
 }
 
 // Worker is one dd-worker process.

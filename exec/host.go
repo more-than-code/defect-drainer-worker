@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,6 +82,11 @@ type Host struct {
 	// and the verify sandbox start in it, so their descendants (a browser,
 	// a job stack, a build) share the job's memory, CPU and task limits.
 	CgroupFD int
+	// EvalAPIBase and EvalHTTP are the eval judge's model API and client
+	// (§24); empty and nil mean the Anthropic API and the default client.
+	// Tests point them at a fake.
+	EvalAPIBase string
+	EvalHTTP    *http.Client
 }
 
 // AgentAdapter is the host's adapter.

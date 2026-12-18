@@ -148,6 +148,7 @@ func (j *job) launch(d decision, leaseID string) {
 	eh.Browser, eh.MaskedSockets = d.browser, d.masked
 	eh.Postgres = d.postgres
 	eh.Verify = w.verifyBox(j.id)
+	eh.EvalAPIBase = w.opts.EvalAPIBase
 	if spec.Project.JobStackSignIn != nil {
 		eh.ShotBin = shotBin()
 	}
@@ -155,7 +156,7 @@ func (j *job) launch(d decision, leaseID string) {
 		StackSecrets: j.recordStackSecrets,
 		Reviewed:     func(t map[string]exec.ReviewedTree) { j.recordReviewed(gen, t) },
 	})
-	if err != nil || !out.Launched || spec.IsChat() {
+	if err != nil || !out.Launched || spec.IsChat() || spec.Kind == exec.KindEval {
 		// Start returned without leaving a goroutine behind (a chat run
 		// is synchronous): nothing of this run spawns any more. A launched
 		// fix run says so with PhaseExited.
@@ -190,6 +191,7 @@ var reasonCodes = map[string]bool{
 	workerproto.ReasonPolicyDenied: true, workerproto.ReasonAdapterUnavailable: true, workerproto.ReasonBaseMissing: true,
 	workerproto.ReasonSpoolFull: true, workerproto.ReasonAgentAuth: true, workerproto.DeclineBadSpec: true,
 	workerproto.ReasonRepoAuth: true, workerproto.ReasonSubmittedRefMissing: true, workerproto.ReasonNoMergeBase: true,
+	workerproto.ReasonBadSuite: true,
 }
 
 // fail ends run gen with done{failed}.

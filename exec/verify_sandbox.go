@@ -87,6 +87,12 @@ type openBox struct {
 const maxRefusalLines = 20
 
 func (v *VerifySandbox) open(h Host, worktrees []git.WorktreeBinding, handoffAbs string, extraEnv map[string]string, strip []string, onLog VerifyLog) (*openBox, error) {
+	return v.openLayout(h, worktrees, nil, extraEnv, strip, onLog)
+}
+
+// openLayout is open with plain writable dirs besides the worktrees: an
+// eval run's workspace (§24), which is no git worktree.
+func (v *VerifySandbox) openLayout(h Host, worktrees []git.WorktreeBinding, dirs []string, extraEnv map[string]string, strip []string, onLog VerifyLog) (*openBox, error) {
 	if v.Unavailable != nil {
 		return nil, v.Unavailable
 	}
@@ -137,7 +143,7 @@ func (v *VerifySandbox) open(h Host, worktrees []git.WorktreeBinding, handoffAbs
 	}
 	box := &openBox{launcher: v.Launcher, proxy: proxy, sockDir: sockDir, work: work}
 	home, _ := os.UserHomeDir()
-	writable := []string{tmp, cache}
+	writable := append([]string{tmp, cache}, dirs...)
 	var readOnly []string
 	for _, w := range worktrees {
 		writable = append(writable, w.WorktreeAbs)

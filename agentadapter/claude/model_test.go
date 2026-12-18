@@ -156,3 +156,16 @@ func TestCostByModelBounded(t *testing.T) {
 		t.Fatalf("costByModel = %+v", e.CostByModel)
 	}
 }
+
+// §24: an eval run caps its spend in the CLI; no cap leaves rc3's argv.
+func TestMaxBudgetArgv(t *testing.T) {
+	tk := task(aa.Implementer, aa.APIKey)
+	tk.MaxBudgetUSD = 0.5
+	c, err := New(Config{Bin: "/usr/bin/claude"}).Command(tk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := append(slices.Clone(rc3Implementer), "--max-budget-usd", "0.50"); !slices.Equal(c.Args, want) {
+		t.Fatalf("argv = %q", c.Args)
+	}
+}

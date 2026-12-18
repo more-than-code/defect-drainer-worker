@@ -361,6 +361,9 @@ func (r *run) start() (Outcome, error) {
 	if s.IsChat() {
 		return r.startChat()
 	}
+	if s.Kind == KindEval {
+		return r.startEval()
+	}
 	handoff, wts, label := s.Handoff, s.Worktrees, s.Label
 	if err := r.writeHandoff(); err != nil {
 		return Outcome{}, err

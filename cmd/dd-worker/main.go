@@ -240,9 +240,9 @@ func cmdStatus(args []string, stdout, stderr io.Writer) int {
 	}
 	pol := worker.LoadPolicy(p.Policy(), false, nil)
 	if pol.Valid {
-		fmt.Fprintf(stdout, "policy:     valid, enabled=%v, orgs=%s, adapters=%s, repos=%d pattern(s), min_sandbox=%s, max_turns=%d, max_wall_sec=%d, max_jobs=%d, verify=%s, allow_ship=%v\n",
+		fmt.Fprintf(stdout, "policy:     valid, enabled=%v, orgs=%s, adapters=%s, repos=%d pattern(s), min_sandbox=%s, max_turns=%d, max_wall_sec=%d, max_jobs=%d, verify=%s, allow_ship=%v, allow_eval=%v\n",
 			pol.Enabled, strings.Join(pol.Orgs, ","), strings.Join(pol.Adapters, ","), len(pol.Repos), pol.MinSandbox,
-			pol.MaxTurns, pol.MaxWallSec, pol.MaxJobs, pol.VerifyCommands, pol.AllowShip)
+			pol.MaxTurns, pol.MaxWallSec, pol.MaxJobs, pol.VerifyCommands, pol.AllowShip, pol.AllowEval)
 		printPolicyDeprecations(stdout, pol, "            ")
 	} else {
 		fmt.Fprintf(stdout, "policy:     NOT VALID (%s): every offer is declined\n", pol.Reason)

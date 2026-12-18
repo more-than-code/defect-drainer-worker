@@ -292,6 +292,9 @@ func (a *Adapter) Command(t aa.Task) (aa.Command, error) {
 	if t.MaxTurns > 0 {
 		args = append(args, "--max-turns", strconv.Itoa(t.MaxTurns))
 	}
+	if t.MaxBudgetUSD > 0 {
+		args = append(args, "--max-budget-usd", strconv.FormatFloat(t.MaxBudgetUSD, 'f', 2, 64))
+	}
 	if t.Role == aa.Reviewer {
 		args = append(args, "--disallowedTools", "Edit,Write,NotebookEdit,Task")
 	} else if t.Role == aa.Chat {

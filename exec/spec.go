@@ -80,6 +80,8 @@ type JobSpec struct {
 	Project ProjectSettings `json:"project"`
 	Fix     *FixSpec        `json:"fix,omitempty"`
 	TestRun *TestRunSpec    `json:"testRun,omitempty"`
+	// Eval is an eval job's input (§24, eval.v1).
+	Eval *EvalSpec `json:"eval,omitempty"`
 
 	// StripEnv are host variables removed from every child (every app's
 	// test-account secret names), read when the run starts.
@@ -290,6 +292,8 @@ type Event struct {
 	Delivered    *Delivered         `json:"delivered,omitempty"`
 	Waiting      *Waiting           `json:"waiting,omitempty"`
 	ChatRun      *ChatRun           `json:"chatRun,omitempty"`
+	// Eval is an eval run's record or the job's summary (§24).
+	Eval *EvalEvent `json:"eval,omitempty"`
 }
 
 // LogLine is one job-log line. Guarded lines (and every payload) are

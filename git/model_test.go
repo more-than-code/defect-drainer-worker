@@ -81,3 +81,32 @@ func TestReviewAgentModel(t *testing.T) {
 		t.Fatalf("review end = %+v", res.End)
 	}
 }
+
+// §24: an eval run is a fresh implementer with a spend cap, and its
+// agent.log goes to LogDir, out of the workspace it grades.
+func TestEvalAgentRun(t *testing.T) {
+	argv := filepath.Join(t.TempDir(), "argv")
+	ws, logDir := t.TempDir(), t.TempDir()
+	_, err := StartReviewAgent(ReviewAgentOpts{
+		Eval: true, Cwd: ws, Worktrees: []string{ws}, LogDir: logDir, MaxBudgetUSD: 0.25,
+		Adapter: claude.New(claude.Config{Bin: fakeClaude(t, argv)}), Model: "sonnet",
+		Credential: agentadapter.Credential{Mode: agentadapter.Subscription}, StateDir: t.TempDir(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(argv)
+	args := string(b)
+	if !strings.Contains(args, "--max-budget-usd\n0.25\n") || strings.Contains(args, "--disallowedTools") || strings.Contains(args, "--resume") {
+		t.Fatalf("argv:\n%s", args)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "agent.log")); err == nil {
+		t.Fatal("agent.log in the workspace")
+	}
+	if _, err := os.Stat(filepath.Join(logDir, "agent.log")); err != nil {
+		t.Fatalf("agent.log not in LogDir: %v", err)
+	}
+	if _, err := StartReviewAgent(ReviewAgentOpts{Eval: true, Chat: true, ResumeID: "x", Cwd: ws}); err == nil {
+		t.Fatal("eval and chat together accepted")
+	}
+}

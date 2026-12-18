@@ -91,6 +91,9 @@ type Task struct {
 	// passes it as --model; grok ignores it; antigravity takes its model from
 	// its Config instead.
 	Model string
+	// MaxBudgetUSD caps the run's spend where the CLI can stop on it
+	// (Claude's --max-budget-usd); 0 sets no cap. Eval runs only (§24).
+	MaxBudgetUSD float64
 	// MaxTurnsArg, when set, is passed to grok's --max-turns verbatim (the
 	// env override has always been passed through unparsed).
 	MaxTurnsArg string

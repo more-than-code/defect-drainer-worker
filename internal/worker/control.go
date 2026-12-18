@@ -130,6 +130,9 @@ func (w *Worker) runControl(ctx context.Context, j *job, f workerproto.Control) 
 		if meta.Spec.VerifySubmitted() {
 			return fail(workerproto.DeclineBadSpec, "a verify_submitted job does not resume")
 		}
+		if meta.Spec.Kind == exec.KindEval {
+			return fail(workerproto.DeclineBadSpec, "an eval job does not resume")
+		}
 		if !w.serverHasGitToken() {
 			return fail(workerproto.DeclineBadSpec, workerproto.DetailServerLacksGitToken)
 		}
