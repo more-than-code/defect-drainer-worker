@@ -1,6 +1,9 @@
 # dd-worker light check, on every pull request to dev and every push to dev
 # (each merge is checked again as it landed): go vet, gofmt, the unit suite
-# without -race, and the tidy grep. The full gates (race tests, the
+# without -race, and the tidy grep. The path map (.github/path-gates.json,
+# AGENTS.md → CI path map) says when a change may skip vet or test; the job
+# always runs and reports one result, and the tidy grep always runs. The
+# full gates (race tests, the
 # install.sh container test) run only on the release path, the pull request
 # from dev to main (ci.yml). Actions are pinned by commit SHA.
 name: pr
@@ -25,16 +28,57 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      # Full history, so the base of the change below is in the clone.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+      # Which checks the change may skip. The base is dev's tip on a pull
+      # request (the checkout is GitHub's merge commit, HEAD^1 = dev) and the
+      # commit dev was at before a push, so a push of several commits counts
+      # every one. Each changed file belongs to the first group in the map
+      # that matches it; a check is skipped only when every changed file's
+      # group may skip it. No base, a file in no group, an empty change or a
+      # map that does not load runs every check (a check with no output line
+      # reads as run). --no-renames lists both sides of a rename.
+      - name: Which checks may this change skip?
+        id: gates
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          base=""
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base=$(git rev-parse HEAD^1)
+          elif [[ $BEFORE =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] &&
+            git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
+            base=$BEFORE
+          fi
+          if [ -z "$base" ]; then
+            echo "No base: running every check."
+            exit 0
+          fi
+          git diff --name-only --no-renames -z "$base" HEAD > "$RUNNER_TEMP/changed"
+          go run ./internal/pathgates/cmd/path-gates -map .github/path-gates.json \
+            < "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/gates.out" 2> "$RUNNER_TEMP/gates.log"
+          cat "$RUNNER_TEMP/gates.log"
+          cat "$RUNNER_TEMP/gates.out" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Path gates"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/gates.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: go vet and gofmt
+        if: steps.gates.outputs.vet != 'skip'
         run: make vet
       # The runner user is not root, so permission checks in the tests hold.
       - name: go test
+        if: steps.gates.outputs.test != 'skip'
         run: go test ./... -count=1 -timeout 15m
       - name: Tidy grep
         run: make tidy-check

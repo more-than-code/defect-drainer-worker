@@ -28,6 +28,25 @@ Don't repeat the heavy suites locally or per PR. Run
 `make worker-package-test` yourself only when you change `install.sh` or
 `packaging/`, and the container runtime it needs is available.
 
+## CI path map
+
+`.github/path-gates.json` says when `pr / check` may skip `go vet`/gofmt
+(`vet`) or `go test` (`test`); the classifier is `internal/pathgates`. A file
+belongs to the first group that matches it, a check is skipped only when
+every changed file's group may skip it, and a file in no group runs
+everything. The tidy grep reads every tracked file, so it always runs.
+
+- `everything` (`.github/`, `internal/pathgates/`, `go.mod`, `go.sum`,
+  `Makefile`, `.gitignore`): skips nothing.
+- `docs` (`docs/`, top-level `*.md`, `LICENSE`, `NOTICE`), `packaging`
+  (`packaging/`, whose container test runs in `ci / gates`) and `tooling`
+  (`scripts/`, `.claude/`, `skill-forge*.json`): skip `vet` and `test`.
+- `go` (the Go packages and `boundary_test.go`): skips nothing.
+
+A group may skip a check only if that check reads none of its files.
+`TestEveryTrackedFileHasAGroup` fails until a new tracked file is in a
+group. `ci / gates` on the release path always runs in full.
+
 ## Rules
 
 - Work on a branch from `origin/dev` and open a PR into `dev`. Update a
