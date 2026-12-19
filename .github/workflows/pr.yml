@@ -46,13 +46,13 @@ jobs:
       # can't loosen its own gate. `skip` lists the skippable checks as JSON.
       - name: Which checks may this change skip?
         id: gates
-        uses: more-than-code/product-kit/actions/path-gates@e7ed037f7566982c651ef6d0123c728bd16b064f # actions/path-gates/v0.1.0
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
         with:
           base: ${{ github.event_name == 'push' && github.event.before || '' }}
       # Every tracked file is in a group and every glob matches a tracked
       # file: the map's own test (the action's coverage mode).
       - name: Path map covers every tracked file
-        uses: more-than-code/product-kit/actions/path-gates@e7ed037f7566982c651ef6d0123c728bd16b064f # actions/path-gates/v0.1.0
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
         with:
           coverage: 'true'
       - name: go vet and gofmt
