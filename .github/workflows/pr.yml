@@ -36,49 +36,31 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      # Which checks the change may skip. The base is dev's tip on a pull
-      # request (the checkout is GitHub's merge commit, HEAD^1 = dev) and the
+      # Which checks the change may skip, from the path map
+      # (.github/path-gates.json, AGENTS.md → CI path map), by the product
+      # kit's path-gates action. The base is the PR's target branch, or the
       # commit dev was at before a push, so a push of several commits counts
-      # every one. Each changed file belongs to the first group in the map
-      # that matches it; a check is skipped only when every changed file's
-      # group may skip it. No base, a file in no group, an empty change or a
-      # map that does not load runs every check (a check with no output line
-      # reads as run). --no-renames lists both sides of a rename.
+      # every one. A check is skipped only when every changed file is in a
+      # group that may skip it; a file in no group, an empty diff, no base or
+      # any error runs everything. The map is read from the base, so a change
+      # can't loosen its own gate. `skip` lists the skippable checks as JSON.
       - name: Which checks may this change skip?
         id: gates
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          base=""
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            base=$(git rev-parse HEAD^1)
-          elif [[ $BEFORE =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] &&
-            git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
-            base=$BEFORE
-          fi
-          if [ -z "$base" ]; then
-            echo "No base: running every check."
-            exit 0
-          fi
-          git diff --name-only --no-renames -z "$base" HEAD > "$RUNNER_TEMP/changed"
-          go run ./internal/pathgates/cmd/path-gates -map .github/path-gates.json \
-            < "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/gates.out" 2> "$RUNNER_TEMP/gates.log"
-          cat "$RUNNER_TEMP/gates.log"
-          cat "$RUNNER_TEMP/gates.out" >> "$GITHUB_OUTPUT"
-          {
-            echo "### Path gates"
-            echo
-            echo '```'
-            cat "$RUNNER_TEMP/gates.log"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+        uses: more-than-code/product-kit/actions/path-gates@e7ed037f7566982c651ef6d0123c728bd16b064f # actions/path-gates/v0.1.0
+        with:
+          base: ${{ github.event_name == 'push' && github.event.before || '' }}
+      # Every tracked file is in a group and every glob matches a tracked
+      # file: the map's own test (the action's coverage mode).
+      - name: Path map covers every tracked file
+        uses: more-than-code/product-kit/actions/path-gates@e7ed037f7566982c651ef6d0123c728bd16b064f # actions/path-gates/v0.1.0
+        with:
+          coverage: 'true'
       - name: go vet and gofmt
-        if: steps.gates.outputs.vet != 'skip'
+        if: ${{ !contains(steps.gates.outputs.skip, '"vet"') }}
         run: make vet
       # The runner user is not root, so permission checks in the tests hold.
       - name: go test
-        if: steps.gates.outputs.test != 'skip'
+        if: ${{ !contains(steps.gates.outputs.skip, '"test"') }}
         run: go test ./... -count=1 -timeout 15m
       - name: Tidy grep
         run: make tidy-check

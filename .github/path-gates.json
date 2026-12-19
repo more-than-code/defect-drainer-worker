@@ -1,29 +1,63 @@
 {
-  "checks": ["vet", "test"],
   "groups": [
     {
       "name": "everything",
-      "paths": [".github/**", "internal/pathgates/**", "go.mod", "go.sum", "Makefile", ".gitignore"],
+      "paths": [
+        ".github/**",
+        "go.mod",
+        "go.sum",
+        "Makefile",
+        ".gitignore"
+      ],
       "skip": []
     },
     {
       "name": "docs",
-      "paths": ["docs/**", "*.md", "LICENSE", "NOTICE"],
-      "skip": ["vet", "test"]
+      "paths": [
+        "docs/**",
+        "*.md",
+        "LICENSE",
+        "NOTICE"
+      ],
+      "skip": [
+        "vet",
+        "test"
+      ]
     },
     {
       "name": "packaging",
-      "paths": ["packaging/**"],
-      "skip": ["vet", "test"]
+      "paths": [
+        "packaging/**"
+      ],
+      "skip": [
+        "vet",
+        "test"
+      ]
     },
     {
       "name": "tooling",
-      "paths": ["scripts/**", ".claude/**", "skill-forge.json", "skill-forge.lock.json"],
-      "skip": ["vet", "test"]
+      "paths": [
+        "scripts/**",
+        ".claude/**",
+        "skill-forge.json",
+        "skill-forge.lock.json"
+      ],
+      "skip": [
+        "vet",
+        "test"
+      ]
     },
     {
       "name": "go",
-      "paths": ["agentadapter/**", "cmd/**", "exec/**", "git/**", "internal/**", "workerproto/**", "boundary_test.go"],
+      "paths": [
+        "agentadapter/**",
+        "cmd/**",
+        "exec/**",
+        "git/**",
+        "internal/**",
+        "workerproto/**",
+        "boundary_test.go"
+      ],
       "skip": []
     }
   ]
