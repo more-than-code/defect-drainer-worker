@@ -21,7 +21,9 @@ are path-map checks (below); the other two always run, in CI too.
 gate to the release run.
 
 **Picking the gates.** With `origin/dev` merged in, the changed files are
-`git diff --name-only origin/dev HEAD`. Read the map from `dev`'s side, as CI
+`git diff --name-only --no-renames origin/dev HEAD` (`--no-renames`, as
+the CI action does, so a moved file counts under its old path and its new
+one). Read the map from `dev`'s side, as CI
 reads it from the base: `git show origin/dev:.github/path-gates.json`. A file
 belongs to every group whose `paths` glob matches it (`**` any depth, `*`
 within one path segment), minus the group's `except` globs. Run a check
