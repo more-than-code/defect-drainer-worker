@@ -6,47 +6,60 @@ This is the public worker module of Defect Drainer (Apache-2.0): the
 
 ## Gates
 
-Before you push, run the light checks:
+The gates, from the repository root, as a non-root user:
 
 ```sh
-make vet                       # go vet ./... and gofmt
-make tidy-check                # no personal paths or hosts in the tree
-go test ./<touched pkgs>/... -count=1
+make vet                                   # go vet ./... and gofmt
+go test ./... -race -count=1 -timeout 25m  # the module-root boundary test runs with them
+make tidy-check                            # no personal paths or hosts in the tree
+make worker-package-test                   # install.sh in throwaway containers (CONTAINER=docker)
 ```
 
-CI has two stages:
+`make worker-package-test` needs Docker (or another container runtime in
+`CONTAINER`). Where none is available, say so in the gate table and leave that
+gate to the release run.
 
-- `pr / check` (`.github/workflows/pr.yml`) runs the same light checks
-  (`go test ./...` without `-race`) on every pull request to `dev` and every
-  push to `dev`. A PR into `dev` merges only when it passes.
-- `ci / gates` (`.github/workflows/ci.yml`) runs the heavy suites on the
-  release path only: the release PR from `dev` to `main`, every push to
-  `main`, and a manual run. They are `go test ./... -race` and
-  `make worker-package-test` (install.sh in a throwaway container).
+## Merging into dev
 
-Don't repeat the heavy suites locally or per PR. Run
-`make worker-package-test` yourself only when you change `install.sh` or
-`packaging/`, and the container runtime it needs is available.
+- CI runs only on the release path: the pull request from `dev` to `main`,
+  every push to `main`, and a manual run (`ci / gates`,
+  `.github/workflows/ci.yml`). Pull requests into `dev` and pushes to `dev`
+  run no CI, and no check is required on `dev`.
+- Authors run every gate above on their branch, with `origin/dev` merged in,
+  before they open the pull request.
+- An independent reviewer, never the author, merges each pull request into
+  `dev`. On its own machine it merges the reviewed head into the latest
+  `origin/dev`, runs every gate above in full on that merge, and merges only
+  if all of them pass. If `dev` moves before the merge, it merges the new
+  `dev` in and runs the gates again. It never rebases or force-pushes a
+  pushed branch.
+- The release pull request runs the gates once on the combined diff,
+  skipping what the path map allows (below). A red release run means a merge
+  into `dev` skipped the reviewer's gates: fix that on `dev` first.
+- This repository is public, so CI runs on GitHub-hosted runners only, never
+  on a shared self-hosted runner.
 
 ## CI path map
 
-`.github/path-gates.json` says when `pr / check` may skip `go vet`/gofmt
-(`vet`) or `go test` (`test`), through the product kit's `path-gates` action
-(pinned in `pr.yml`), which reads the map from the base. A check is skipped
-only when every changed file is in a group that may skip it, and a file in no
-group runs everything. The tidy grep reads every tracked file, so it always
-runs.
+`.github/path-gates.json` says when the release run (`ci / gates`) may skip
+`go vet`/gofmt (`vet`) or `go test` (`test`), through the product kit's
+`path-gates` action (pinned in `ci.yml`), which reads the map from the base. A
+check is skipped only when every changed file is in a group that may skip it,
+and a file in no group runs everything. The tidy grep reads every tracked
+file and the install.sh container test reads the built binary, so both always
+run. A manual run has no base and checks everything; the reviewer's gates
+before a merge into `dev` never skip by the map.
 
 - `everything` (`.github/`, `go.mod`, `go.sum`, `Makefile`, `.gitignore`):
   skips nothing.
 - `docs` (`docs/`, top-level `*.md`, `LICENSE`, `NOTICE`), `packaging`
-  (`packaging/`, whose container test runs in `ci / gates`) and `tooling`
+  (`packaging/`, whose container test always runs) and `tooling`
   (`scripts/`, `.claude/`, `skill-forge*.json`): skip `vet` and `test`.
 - `go` (the Go packages and `boundary_test.go`): skips nothing.
 
 A group may skip a check only if that check reads none of its files.
-The action's coverage step in `pr / check` fails until a new tracked file is
-in a group. `ci / gates` on the release path always runs in full.
+The action's coverage step in `ci / gates` fails until a new tracked file is
+in a group.
 
 ## Rules
 
