@@ -1,8 +1,12 @@
-# dd-worker full gates: vet, gofmt, race tests (the module-root boundary test
+# dd-worker CI gates: vet, gofmt, race tests (the module-root boundary test
 # runs with them), the tidy grep and the install.sh container test. They run
 # on the release path only: the pull request from dev to main, every push to
 # main, and a manual run (for example on dev before opening the release pull
-# request). Pull requests into dev get the light check instead (pr.yml).
+# request). Pull requests into dev and pushes to dev run no CI: the reviewer
+# runs the same gates locally before each merge (AGENTS.md, Merging into
+# dev). The path map (.github/path-gates.json) says when the release's
+# combined diff may skip vet or test; a manual run checks everything. A
+# public repository: GitHub-hosted runners only, never a self-hosted one.
 # Actions are pinned by commit SHA.
 name: ci
 
@@ -24,16 +28,59 @@ jobs:
   gates:
     runs-on: ubuntu-24.04
     steps:
+      # Full history, so the base of the change below is in the clone.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+      # The base of the change: main's tip on a pull request (the first
+      # parent of the merge commit checked out), or the commit main was at
+      # before a push, so a push of several commits counts every one. A
+      # manual run, or a before that is not an ancestor, has no base: every
+      # check runs.
+      - name: Base of the change
+        id: base
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          base=""
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base=$(git rev-parse HEAD^1)
+          elif [ "$GITHUB_EVENT_NAME" = push ] && [[ $BEFORE =~ ^[0-9a-f]{40}$ ]] &&
+            [ "$BEFORE" != 0000000000000000000000000000000000000000 ] &&
+            git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
+            base=$BEFORE
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "Change base: ${base:-none (checking everything)}"
+      # Which checks the change may skip, from the path map
+      # (.github/path-gates.json, AGENTS.md, CI path map), by the product
+      # kit's path-gates action. A check is skipped only when every changed
+      # file is in a group that may skip it; a file in no group, an empty
+      # diff, no base or any error runs everything. The map is read from the
+      # base, so a change can't loosen its own gate. `skip` lists the
+      # skippable checks as JSON.
+      - name: Which checks may this change skip?
+        id: gates
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        with:
+          base: ${{ steps.base.outputs.base }}
+      # Every tracked file is in a group and every glob matches a tracked
+      # file: the map's own test (the action's coverage mode).
+      - name: Path map covers every tracked file
+        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        with:
+          coverage: 'true'
       - name: go vet and gofmt
+        if: ${{ !contains(steps.gates.outputs.skip, '"vet"') }}
         run: make vet
       # The runner user is not root, so permission checks in the tests hold.
       - name: go test (race)
+        if: ${{ !contains(steps.gates.outputs.skip, '"test"') }}
         run: go test ./... -race -count=1 -timeout 25m
       - name: Tidy grep
         run: make tidy-check
