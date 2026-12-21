@@ -6,18 +6,33 @@ This is the public worker module of Defect Drainer (Apache-2.0): the
 
 ## Gates
 
-The gates, from the repository root, as a non-root user:
+The gates, from the repository root, as a non-root user. `vet` and `test`
+are path-map checks (below); the other two always run, in CI too.
 
-```sh
-make vet                                   # go vet ./... and gofmt
-go test ./... -race -count=1 -timeout 25m  # the module-root boundary test runs with them
-make tidy-check                            # no personal paths or hosts in the tree
-make worker-package-test                   # install.sh in throwaway containers (CONTAINER=docker)
-```
+| Check | Runs when | Command |
+|---|---|---|
+| `vet` | `vet` is not skippable | `make vet` (go vet ./... and gofmt) |
+| `test` | `test` is not skippable | `go test ./... -race -count=1 -timeout 25m` (the module-root boundary test runs with them) |
+| tidy grep | always | `make tidy-check` (no personal paths or hosts in the tree) |
+| install.sh container test | always | `make worker-package-test` (throwaway containers, `CONTAINER=docker`) |
 
 `make worker-package-test` needs Docker (or another container runtime in
 `CONTAINER`). Where none is available, say so in the gate table and leave that
 gate to the release run.
+
+**Picking the gates.** With `origin/dev` merged in, the changed files are
+`git diff --name-only --no-renames origin/dev HEAD` (`--no-renames`, as
+the CI action does, so a moved file counts under its old path and its new
+one). Read the map from `dev`'s side, as CI
+reads it from the base: `git show origin/dev:.github/path-gates.json`. A file
+belongs to every group whose `paths` glob matches it (`**` any depth, `*`
+within one path segment), minus the group's `except` globs. Run a check
+unless every changed file is in a group whose `skip` lists it; a changed file
+in no group, or an empty diff, runs every check. A new tracked file must be in
+a group, or the release run's coverage step fails. For example, a docs-only
+change runs neither `vet` nor `test`; a change to `git/` or `.github/` runs
+both. List each check, run or skipped and why, in the pull request's gate
+table.
 
 ## Merging into dev
 
@@ -25,17 +40,18 @@ gate to the release run.
   every push to `main`, and a manual run (`ci / gates`,
   `.github/workflows/ci.yml`). Pull requests into `dev` and pushes to `dev`
   run no CI, and no check is required on `dev`.
-- Authors run every gate above on their branch, with `origin/dev` merged in,
+- Authors run the gates that the branch's changed paths select (above, the
+  same path map as release CI) on their branch, with `origin/dev` merged in,
   before they open the pull request.
 - An independent reviewer, never the author, merges each pull request into
   `dev`. On its own machine it merges the reviewed head into the latest
-  `origin/dev`, runs every gate above in full on that merge, and merges only
-  if all of them pass. If `dev` moves before the merge, it merges the new
-  `dev` in and runs the gates again. It never rebases or force-pushes a
-  pushed branch.
-- The release pull request runs the gates once on the combined diff,
-  skipping what the path map allows (below). A red release run means a merge
-  into `dev` skipped the reviewer's gates: fix that on `dev` first.
+  `origin/dev`, picks the gates from the changed paths, runs them on that
+  merge, and merges only if all of them pass. If `dev` moves before the
+  merge, it merges the new `dev` in and tests again. It never rebases or
+  force-pushes a pushed branch.
+- The release pull request runs the path-based gates once on the combined
+  diff. A red release run means a merge into `dev` skipped the reviewer's
+  gates: fix that on `dev` first.
 - This repository is public, so CI runs on GitHub-hosted runners only, never
   on a shared self-hosted runner.
 
@@ -47,8 +63,8 @@ gate to the release run.
 check is skipped only when every changed file is in a group that may skip it,
 and a file in no group runs everything. The tidy grep reads every tracked
 file and the install.sh container test reads the built binary, so both always
-run. A manual run has no base and checks everything; the reviewer's gates
-before a merge into `dev` never skip by the map.
+run. A manual run has no base and checks everything. Authors and the reviewer
+pick their gates before a merge into `dev` with the same map (Gates, above).
 
 - `everything` (`.github/`, `go.mod`, `go.sum`, `Makefile`, `.gitignore`):
   skips nothing.
