@@ -68,14 +68,14 @@ jobs:
       # skippable checks as JSON.
       - name: Which checks may this change skip?
         id: gates
-        uses: more-than-code/product-kit/actions/path-gates@f45fb397763c19d369a9826f94bda541742513dc # actions/path-gates/v0.3.0
+        uses: more-than-code/product-kit/actions/path-gates@5c255d23fa626036ecba07e33f319cd89ae525aa # actions/path-gates/v0.3.1
         with:
           base: ${{ steps.base.outputs.base }}
       # Every tracked file is in a group, every glob matches a tracked file and
       # every check has a command: the map's own test (the action's coverage
       # mode).
       - name: Path map covers every tracked file
-        uses: more-than-code/product-kit/actions/path-gates@f45fb397763c19d369a9826f94bda541742513dc # actions/path-gates/v0.3.0
+        uses: more-than-code/product-kit/actions/path-gates@5c255d23fa626036ecba07e33f319cd89ae525aa # actions/path-gates/v0.3.1
         with:
           coverage: 'true'
       - name: go vet and gofmt

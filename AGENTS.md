@@ -28,8 +28,9 @@ node "$gates" run          # exit 0 only if every selected check passed
   tracked file is in a group, picks the checks as release CI does (the map
   from `origin/dev`), stops at the first failure and prints a table: paste it
   into the pull request. `node "$gates"` without `run` only prints the pick.
-- A `run` that prints no table ran nothing, even with exit 0: v0.3.0 does that
-  when the script's path has a symlink, which `pwd -P` above avoids.
+- A `run` that prints no table ran nothing and is not a pass. Before v0.3.1 it
+  could exit 0 that way when the script's path had a symlink; `pwd -P` above
+  avoids that on any version.
 - `package` needs Docker, or another container runtime named in `CONTAINER`.
   It runs last. Where none is available it fails: say so in the pull request
   and leave that one check to the release run.
