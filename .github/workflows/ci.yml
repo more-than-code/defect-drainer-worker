@@ -4,9 +4,11 @@
 # main, and a manual run (for example on dev before opening the release pull
 # request). Pull requests into dev and pushes to dev run no CI: the reviewer
 # runs the same gates locally before each merge (AGENTS.md, Merging into
-# dev). The path map (.github/path-gates.json) says when the release's
-# combined diff may skip vet or test; a manual run checks everything. A
-# public repository: GitHub-hosted runners only, never a self-hosted one.
+# dev), with the commands in the path map's `commands`: change a step here
+# and its command there together. The path map (.github/path-gates.json) says
+# when the release's combined diff may skip vet or test; a manual run checks
+# everything. A public repository: GitHub-hosted runners only, never a
+# self-hosted one.
 # Actions are pinned by commit SHA.
 name: ci
 
@@ -66,13 +68,14 @@ jobs:
       # skippable checks as JSON.
       - name: Which checks may this change skip?
         id: gates
-        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        uses: more-than-code/product-kit/actions/path-gates@f45fb397763c19d369a9826f94bda541742513dc # actions/path-gates/v0.3.0
         with:
           base: ${{ steps.base.outputs.base }}
-      # Every tracked file is in a group and every glob matches a tracked
-      # file: the map's own test (the action's coverage mode).
+      # Every tracked file is in a group, every glob matches a tracked file and
+      # every check has a command: the map's own test (the action's coverage
+      # mode).
       - name: Path map covers every tracked file
-        uses: more-than-code/product-kit/actions/path-gates@d9013bbb7b70493c6df2044a45d0e56e95492c93 # actions/path-gates/v0.1.1
+        uses: more-than-code/product-kit/actions/path-gates@f45fb397763c19d369a9826f94bda541742513dc # actions/path-gates/v0.3.0
         with:
           coverage: 'true'
       - name: go vet and gofmt
