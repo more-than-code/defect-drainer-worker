@@ -1,4 +1,19 @@
 {
+  "checks": [
+    "tidy",
+    "vet",
+    "test",
+    "package"
+  ],
+  "commands": {
+    "tidy": "make tidy-check",
+    "vet": "make vet",
+    "test": [
+      "test \"$(id -u)\" -ne 0 || { echo 'run the test check as a non-root user: root skips permission tests'; exit 1; }",
+      "go test ./... -race -count=1 -timeout 25m"
+    ],
+    "package": "CONTAINER=${CONTAINER:-docker} make worker-package-test"
+  },
   "groups": [
     {
       "name": "everything",

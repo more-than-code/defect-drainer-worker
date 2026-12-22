@@ -6,33 +6,39 @@ This is the public worker module of Defect Drainer (Apache-2.0): the
 
 ## Gates
 
-The gates, from the repository root, as a non-root user. `vet` and `test`
-are path-map checks (below); the other two always run, in CI too.
+The path map (`.github/path-gates.json`) names each check and its commands:
 
-| Check | Runs when | Command |
-|---|---|---|
-| `vet` | `vet` is not skippable | `make vet` (go vet ./... and gofmt) |
-| `test` | `test` is not skippable | `go test ./... -race -count=1 -timeout 25m` (the module-root boundary test runs with them) |
-| tidy grep | always | `make tidy-check` (no personal paths or hosts in the tree) |
-| install.sh container test | always | `make worker-package-test` (throwaway containers, `CONTAINER=docker`) |
+- `tidy` (no personal paths or hosts in the tree) and `package` (install.sh in
+  throwaway containers) always run, in CI too.
+- `vet` (go vet and gofmt) and `test` (the race tests, the module-root
+  boundary test included) run unless the changed paths may skip them.
 
-`make worker-package-test` needs Docker (or another container runtime in
-`CONTAINER`). Where none is available, say so in the gate table and leave that
-gate to the release run.
+The product kit's `path-gates` script, at the version CI pins, picks and runs
+them. As a non-root user, from the repository root:
 
-**Picking the gates.** With `origin/dev` merged in, the changed files are
-`git diff --name-only --no-renames origin/dev HEAD` (`--no-renames`, as
-the CI action does, so a moved file counts under its old path and its new
-one). Read the map from `dev`'s side, as CI
-reads it from the base: `git show origin/dev:.github/path-gates.json`. A file
-belongs to every group whose `paths` glob matches it (`**` any depth, `*`
-within one path segment), minus the group's `except` globs. Run a check
-unless every changed file is in a group whose `skip` lists it; a changed file
-in no group, or an empty diff, runs every check. A new tracked file must be in
-a group, or the release run's coverage step fails. For example, a docs-only
-change runs neither `vet` nor `test`; a change to `git/` or `.github/` runs
-both. List each check, run or skipped and why, in the pull request's gate
-table.
+```sh
+git fetch origin dev && git merge origin/dev
+pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
+gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs
+curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
+node "$gates" run          # exit 0 only if every selected check passed
+```
+
+- `run` refuses a branch without the latest `origin/dev`, checks that every
+  tracked file is in a group, picks the checks as release CI does (the map
+  from `origin/dev`), stops at the first failure and prints a table: paste it
+  into the pull request. `node "$gates"` without `run` only prints the pick.
+- A `run` that prints no table ran nothing, even with exit 0: v0.3.0 does that
+  when the script's path has a symlink, which `pwd -P` above avoids.
+- `package` needs Docker, or another container runtime named in `CONTAINER`.
+  It runs last. Where none is available it fails: say so in the pull request
+  and leave that one check to the release run.
+- When the branch changes a command, `run` prints both versions and runs
+  nothing. Read the difference, then add `--accept-commands`; the table marks
+  each accepted command. Change a check's command in the map and its step in
+  `ci.yml` together: CI runs its own steps.
+- For example, a docs-only change runs neither `vet` nor `test`; a change to
+  `git/` or `.github/` runs both.
 
 ## Merging into dev
 
@@ -45,10 +51,9 @@ table.
   before they open the pull request.
 - An independent reviewer, never the author, merges each pull request into
   `dev`. On its own machine it merges the reviewed head into the latest
-  `origin/dev`, picks the gates from the changed paths, runs them on that
-  merge, and merges only if all of them pass. If `dev` moves before the
-  merge, it merges the new `dev` in and tests again. It never rebases or
-  force-pushes a pushed branch.
+  `origin/dev`, runs the gates (above) on that merge, and merges only if all
+  of them pass. If `dev` moves before the merge, it merges the new `dev` in
+  and tests again. It never rebases or force-pushes a pushed branch.
 - The release pull request runs the path-based gates once on the combined
   diff. A red release run means a merge into `dev` skipped the reviewer's
   gates: fix that on `dev` first.
@@ -64,7 +69,8 @@ check is skipped only when every changed file is in a group that may skip it,
 and a file in no group runs everything. The tidy grep reads every tracked
 file and the install.sh container test reads the built binary, so both always
 run. A manual run has no base and checks everything. Authors and the reviewer
-pick their gates before a merge into `dev` with the same map (Gates, above).
+pick and run their gates before a merge into `dev` with the same map (Gates,
+above).
 
 - `everything` (`.github/`, `go.mod`, `go.sum`, `Makefile`, `.gitignore`):
   skips nothing.
