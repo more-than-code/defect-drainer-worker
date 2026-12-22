@@ -19,7 +19,7 @@ them. As a non-root user, from the repository root:
 ```sh
 git fetch origin dev && git merge origin/dev
 pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
-gates=$(mktemp -d)/path-gates.mjs
+gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs
 curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
 node "$gates" run          # exit 0 only if every selected check passed
 ```
@@ -28,6 +28,8 @@ node "$gates" run          # exit 0 only if every selected check passed
   tracked file is in a group, picks the checks as release CI does (the map
   from `origin/dev`), stops at the first failure and prints a table: paste it
   into the pull request. `node "$gates"` without `run` only prints the pick.
+- A `run` that prints no table ran nothing, even with exit 0: v0.3.0 does that
+  when the script's path has a symlink, which `pwd -P` above avoids.
 - `package` needs Docker, or another container runtime named in `CONTAINER`.
   It runs last. Where none is available it fails: say so in the pull request
   and leave that one check to the release run.
