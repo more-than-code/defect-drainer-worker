@@ -28,6 +28,11 @@ const STATE_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 const STAGES = ['diagnose', 'fix', 'test', 'verify', 'review'];
 const WORK_TOOL = /^mcp__.+__(claim_defect|report_progress|attach_evidence|submit_fix|request_verify|resolve_defect|release_defect|update_defect)$/;
 const TOKEN = /^dct_[0-9a-f]{32}$/;
+const ID = /^[A-Za-z0-9_-]{1,100}$/;
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@[\]-]{0,99}$/;
+
+/** RegExp.test alone reads a missing value as the text "undefined". */
+const matches = (pattern, value) => typeof value === 'string' && pattern.test(value);
 
 /** A JSONL file's records. The last line may still be being written: skipped. */
 export function readRecords(file) {
@@ -102,7 +107,7 @@ function spansOf(calls) {
     const defect = input.defect_id;
     if (tool === 'claim_defect') {
       const url = safeURL(result.usage_url);
-      if (!url || !TOKEN.test(result.claim_token) || typeof result.claim_id !== 'string') continue;
+      if (!url || !matches(TOKEN, result.claim_token) || typeof result.claim_id !== 'string') continue;
       const claim = byClaimID.get(result.claim_id) ?? { id: result.claim_id, stage: 'diagnose' };
       Object.assign(claim, { token: result.claim_token, url }); // a take-over brings a new token
       byClaimID.set(claim.id, claim);
@@ -126,21 +131,24 @@ function spansOf(calls) {
 
 const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
 
-/** One turn per model reply; a reply is written as several lines that repeat its usage. */
+/**
+ * One turn per model reply. A reply is written as several lines: its time is the first line's, its usage the
+ * last one's, since an earlier line may have been written before the reply was complete.
+ */
 function turnsOf(records, sidechain) {
   const turns = new Map();
   for (const record of records) {
     const message = record.message;
-    if (record.type !== 'assistant' || !message?.usage || turns.has(message.id)) continue;
-    if (!/^[A-Za-z0-9_-]{1,100}$/.test(message.id) || !/^[A-Za-z0-9][A-Za-z0-9._:/@[\]-]{0,99}$/.test(message.model)) continue;
+    if (record.type !== 'assistant' || !message?.usage || !matches(ID, message.id) || !matches(MODEL, message.model)) continue;
     const at = timeOf(record);
     if (!Number.isFinite(at)) continue;
+    const first = turns.get(message.id);
     const usage = message.usage;
     const split = usage.cache_creation && typeof usage.cache_creation === 'object';
     const effort = [record.perTurnEffort, record.effort].find((value) => typeof value === 'string' && /^[a-z]{1,20}$/.test(value));
     turns.set(message.id, {
       id: message.id,
-      at: new Date(at).toISOString(),
+      at: first?.at ?? new Date(at).toISOString(),
       model: message.model,
       ...(effort ? { effort } : {}),
       ...(sidechain || record.isSidechain === true ? { sidechain: true } : {}),
@@ -280,11 +288,13 @@ export async function send(transcript, dir = path.join(os.homedir(), '.claude', 
 function hook() {
   const event = JSON.parse(fs.readFileSync(0, 'utf8'));
   if (typeof event.transcript_path !== 'string' || !path.isAbsolute(event.transcript_path)) return;
-  spawn(process.execPath, [fileURLToPath(import.meta.url), 'send', event.transcript_path], {
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'send', event.transcript_path], {
     detached: true,
     stdio: 'ignore',
     env: { ...process.env, NODE_USE_ENV_PROXY: '1' },
-  }).unref();
+  });
+  child.on('error', () => {}); // A spawn that fails is reported here, not thrown.
+  child.unref();
 }
 
 async function main([mode, transcript]) {

@@ -30,7 +30,7 @@ A sandboxed session must be allowed to reach your Defect Drainer MCP host. To re
 - Work from the claim to the end: a release, a resolve or won't fix. Fixes after `submit_fix` count; work before the claim does not.
 - One item at a time: the one named in the latest work call. When one pull request fixes several items, their shared work counts for the item named last.
 - The stage last given to `report_progress`, or `diagnose` before the first.
-- Subagents of the session count too. Several sessions on one item add up, and Defect Drainer counts each reply once.
+- Subagents of the session count too, for the item the session itself works on: a claim made inside a subagent is not seen. Several sessions on one item add up, and Defect Drainer counts each reply once.
 
 ## What it sends
 
