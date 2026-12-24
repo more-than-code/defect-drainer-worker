@@ -145,6 +145,20 @@ async function withServer(statuses, fn) {
 }
 const ids = (post) => post.body.turns.map((turn) => turn.id);
 
+test('a reply has the time of its first line and the usage of its last, and one without an id or model is left out', () => {
+  const s = session();
+  s.claim('m1', 'A', 1);
+  s.reply('m2');
+  const [first, last] = s.records.slice(-2);
+  first.message.usage = { input_tokens: 1, output_tokens: 2 };
+  last.timestamp = '2026-01-01T11:00:00.000Z';
+  s.reply(undefined);
+  s.reply('m3');
+  for (const record of s.records.slice(-2)) delete record.message.model;
+  const [{ turns }] = usageByClaim(s.records);
+  assert.deepEqual(turns.map(({ id, at, out }) => ({ id, at, out })), [{ id: 'm2', at: first.timestamp, out: 10 }]);
+});
+
 test('send posts each reply once, in batches, with the token of its claim and no text', async () => {
   await withServer([], async ({ url, posts, transcript, write, state }) => {
     const s = session(url);
