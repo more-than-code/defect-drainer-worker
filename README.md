@@ -136,6 +136,10 @@ The worker and the server speak the protocol in
 The server's worker REST API is in
 [docs/contracts/workers-rest-v1.md](docs/contracts/workers-rest-v1.md).
 
+## Token usage hook
+
+[`hooks/claude-code`](hooks/claude-code/README.md) is separate from the worker: a small script for people who work items from their own Claude Code sessions. It sends Defect Drainer the token counts of that work.
+
 ## Licence
 
 Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). Code in

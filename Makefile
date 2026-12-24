@@ -3,7 +3,7 @@
 # `make worker-dist WORKER_VERSION=X.Y.Z` (release.yml, on a vX.Y.Z tag).
 WORKER_LDFLAGS = -s -w -X main.version=$$(git describe --always --dirty)
 WORKER_BUILD = CGO_ENABLED=0 go build -trimpath -ldflags "$(WORKER_LDFLAGS)"
-.PHONY: test vet tidy-check worker worker-cross worker-linux-arm64 worker-linux-amd64 \
+.PHONY: test vet hook-test tidy-check worker worker-cross worker-linux-arm64 worker-linux-amd64 \
   worker-darwin-arm64 worker-dist worker-package-test
 
 test:
@@ -13,6 +13,10 @@ test:
 vet:
 	go vet ./...
 	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "gofmt -l lists:"; echo "$$out"; exit 1; fi
+
+# The Claude Code usage hook (hooks/claude-code), with Node's own test runner.
+hook-test:
+	node --test hooks/claude-code/dd-usage.test.mjs
 
 # No personal paths, private hosts or names in the tracked tree.
 tidy-check:

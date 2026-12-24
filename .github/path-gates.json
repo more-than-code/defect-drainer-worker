@@ -3,6 +3,7 @@
     "tidy",
     "vet",
     "test",
+    "hook",
     "package"
   ],
   "commands": {
@@ -12,6 +13,7 @@
       "test \"$(id -u)\" -ne 0 || { echo 'run the test check as a non-root user: root skips permission tests'; exit 1; }",
       "go test ./... -race -count=1 -timeout 25m"
     ],
+    "hook": "make hook-test",
     "package": "CONTAINER=${CONTAINER:-docker} make worker-package-test"
   },
   "groups": [
@@ -36,7 +38,8 @@
       ],
       "skip": [
         "vet",
-        "test"
+        "test",
+        "hook"
       ]
     },
     {
@@ -46,7 +49,8 @@
       ],
       "skip": [
         "vet",
-        "test"
+        "test",
+        "hook"
       ]
     },
     {
@@ -59,7 +63,8 @@
       ],
       "skip": [
         "vet",
-        "test"
+        "test",
+        "hook"
       ]
     },
     {
@@ -73,7 +78,19 @@
         "workerproto/**",
         "boundary_test.go"
       ],
-      "skip": []
+      "skip": [
+        "hook"
+      ]
+    },
+    {
+      "name": "hooks",
+      "paths": [
+        "hooks/**"
+      ],
+      "skip": [
+        "vet",
+        "test"
+      ]
     }
   ]
 }

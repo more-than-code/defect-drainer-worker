@@ -85,6 +85,10 @@ jobs:
       - name: go test (race)
         if: ${{ !contains(steps.gates.outputs.skip, '"test"') }}
         run: go test ./... -race -count=1 -timeout 25m
+      # Node is on the runner image.
+      - name: Claude Code usage hook tests
+        if: ${{ !contains(steps.gates.outputs.skip, '"hook"') }}
+        run: make hook-test
       - name: Tidy grep
         run: make tidy-check
       # install.sh in throwaway Docker debian:bookworm containers.
