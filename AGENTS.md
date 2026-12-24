@@ -2,7 +2,8 @@
 
 This is the public worker module of Defect Drainer (Apache-2.0): the
 `dd-worker` binary and the packages the control plane imports (`agentadapter`,
-`exec`, `git`, `workerproto`). Read `README.md` and `CONTRIBUTING.md` first.
+`exec`, `git`, `workerproto`). It also holds the Claude Code usage hook
+(`hooks/claude-code`: one plain Node script, not part of the binary). Read `README.md` and `CONTRIBUTING.md` first.
 
 ## Gates
 
@@ -12,6 +13,8 @@ The path map (`.github/path-gates.json`) names each check and its commands:
   throwaway containers) always run, in CI too.
 - `vet` (go vet and gofmt) and `test` (the race tests, the module-root
   boundary test included) run unless the changed paths may skip them.
+- `hook` (the usage hook's Node tests; needs Node) runs when `hooks/` or an
+  `everything` file changed.
 
 The product kit's `path-gates` script, at the version CI pins, picks and runs
 them. As a non-root user, from the repository root:
@@ -64,7 +67,8 @@ node "$gates" run          # exit 0 only if every selected check passed
 ## CI path map
 
 `.github/path-gates.json` says when the release run (`ci / gates`) may skip
-`go vet`/gofmt (`vet`) or `go test` (`test`), through the product kit's
+`go vet`/gofmt (`vet`), `go test` (`test`) or the usage hook's tests
+(`hook`), through the product kit's
 `path-gates` action (pinned in `ci.yml`), which reads the map from the base. A
 check is skipped only when every changed file is in a group that may skip it,
 and a file in no group runs everything. The tidy grep reads every tracked
@@ -77,8 +81,10 @@ above).
   skips nothing.
 - `docs` (`docs/`, top-level `*.md`, `LICENSE`, `NOTICE`), `packaging`
   (`packaging/`, whose container test always runs) and `tooling`
-  (`scripts/`, `.claude/`, `skill-forge*.json`): skip `vet` and `test`.
-- `go` (the Go packages and `boundary_test.go`): skips nothing.
+  (`scripts/`, `.claude/`, `skill-forge*.json`): skip `vet`, `test`
+  and `hook`.
+- `go` (the Go packages and `boundary_test.go`): skips `hook`.
+- `hooks` (`hooks/`): skips `vet` and `test`.
 
 A group may skip a check only if that check reads none of its files.
 The action's coverage step in `ci / gates` fails until a new tracked file is
